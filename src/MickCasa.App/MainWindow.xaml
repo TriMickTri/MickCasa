@@ -1,0 +1,159 @@
+<Window x:Class="MickCasa.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MickCasa.App"
+        Title="MickCasa" Icon="Assets/MickCasa.ico" Width="1220" Height="820" MinWidth="920" MinHeight="550"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
+        Loaded="Initialize" Closing="OnClosing" PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <HierarchicalDataTemplate x:Key="FolderTemplate" ItemsSource="{Binding Children}">
+            <TextBlock Text="{Binding Label}" Padding="3,4" TextTrimming="CharacterEllipsis">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource Surface}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </HierarchicalDataTemplate>
+        <Style x:Key="FolderItemStyle" TargetType="TreeViewItem">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+            <Setter Property="ToolTip" Value="{Binding Path}"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                BorderThickness="0,0,0,1" Padding="24,14">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ChooseButton" Content="Add folders…" Click="ChooseFolder" IsEnabled="False"
+                            Background="{StaticResource Accent}" Foreground="#142720" FontWeight="SemiBold"/>
+                    <Button x:Name="ScanButton" Content="Rescan" Margin="8,0,0,0" Click="ScanOrCancel" IsEnabled="False"/>
+                    <Button x:Name="SettingsButton" Content="Settings" Margin="8,0,0,0" Click="OpenSettings" IsEnabled="False"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Image.Source>
+                            <BitmapImage UriSource="Assets/MickCasa.png" DecodePixelWidth="96"/>
+                        </Image.Source>
+                    </Image>
+                    <TextBlock Text="MickCasa" FontSize="22" FontWeight="SemiBold"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+                BorderThickness="0,1,0,0" Padding="18,7">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="DetailsButton" Content="Scan details" Click="ShowDetails"
+                        IsEnabled="False" Padding="10,3"/>
+                <ProgressBar DockPanel.Dock="Left" x:Name="ScanActivity" Width="38" Height="4" Margin="0,0,10,0"
+                             Foreground="{StaticResource Accent}" IsIndeterminate="True" Visibility="Collapsed"/>
+                <TextBlock x:Name="Status" Text="Reading catalog…" Foreground="{StaticResource Muted}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+        </Border>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+                <DockPanel Margin="10,0,10,8">
+                    <StackPanel DockPanel.Dock="Top" Margin="10,18,10,14">
+                        <TextBlock Text="Folders" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="RootPath" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,4">
+                        <TextBlock Text="Protected folders" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,6"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Button x:Name="ProtectionLockButton" Content="Unlock…" Click="ToggleProtectionLock" IsEnabled="False" Padding="8,5"/>
+                            <Button x:Name="ProtectFolderButton" Content="Protect selected…" Click="ManageSelectedProtection"
+                                    IsEnabled="False" Margin="6,0,0,0" Padding="8,5"/>
+                        </StackPanel>
+                        <TreeView x:Name="ProtectedFolderList" SelectedItemChanged="SelectFolder" Visibility="Collapsed"
+                                  MaxHeight="200" AutomationProperties.Name="Protected folders"
+                                  ItemTemplate="{StaticResource FolderTemplate}" ItemContainerStyle="{StaticResource FolderItemStyle}"
+                                  Background="Transparent" BorderThickness="0" Foreground="{StaticResource Ink}"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                    </StackPanel>
+                    <TreeView x:Name="FolderList" SelectedItemChanged="SelectFolder"
+                              ItemTemplate="{StaticResource FolderTemplate}" ItemContainerStyle="{StaticResource FolderItemStyle}"
+                             AutomationProperties.Name="Folders" Background="Transparent" BorderThickness="0"
+                             Foreground="{StaticResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
+                </DockPanel>
+            </Border>
+            <DockPanel Grid.Column="1" Margin="22,0,16,12">
+                <StackPanel DockPanel.Dock="Top" Margin="4,18,8,14">
+                    <TextBlock x:Name="FolderTitle" Text="Photo library" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="PhotoCount" Margin="0,3,0,0" Foreground="{StaticResource Muted}"/>
+                </StackPanel>
+                <Grid>
+                    <ListBox x:Name="PhotoRows" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0.5"
+                             AutomationProperties.Name="Photos">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Focusable" Value="False"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <ContentPresenter/>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <ItemsControl ItemsSource="{Binding}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><UniformGrid Columns="{DynamicResource ThumbnailColumns}" Rows="1"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <local:PhotoTile Margin="4,4,6,6" Click="OpenPhoto"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="EmptyMessage" Text="Add folders to begin."
+                               Foreground="{StaticResource Muted}" Margin="4,12" VerticalAlignment="Top"
+                               IsHitTestVisible="False"/>
+                </Grid>
+            </DockPanel>
+            <Border x:Name="Viewer" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{StaticResource Canvas}">
+                <DockPanel Margin="24,16">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Button x:Name="BackButton" DockPanel.Dock="Left" Content="‹  Back to photos" Click="ClosePhoto" Margin="0,0,16,0"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0">
+                            <Button x:Name="PreviousPhotoButton" Content="‹  Previous" Click="PreviousPhoto" ToolTip="Previous photo (Left Arrow)"/>
+                            <Button x:Name="NextPhotoButton" Content="Next  ›" Click="NextPhoto" ToolTip="Next photo (Right Arrow)" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ViewerTitle" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <TextBlock x:Name="ViewerStatus" DockPanel.Dock="Bottom" Foreground="{StaticResource Muted}"
+                               TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <Border Background="#0D1319" CornerRadius="6">
+                        <Image x:Name="LargePhoto" Stretch="Uniform"/>
+                    </Border>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

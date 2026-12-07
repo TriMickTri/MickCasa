@@ -1,0 +1,31 @@
+﻿<Button x:Class="MickCasa.App.PhotoTile"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource {x:Type Button}}"
+        Height="{DynamicResource ThumbnailHeight}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+        AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Path}"
+        Loaded="TileLoaded" Unloaded="TileUnloaded" DataContextChanged="PhotoChanged">
+    <Button.ContextMenu>
+        <ContextMenu Opened="PhotoMenuOpened">
+            <MenuItem Header="Move…" Click="MovePhoto"/>
+            <MenuItem Header="Copy…" Click="CopyPhoto"/>
+            <MenuItem Header="Send…" Click="SendPhoto" ToolTip="Attach the photo to a new email"/>
+            <MenuItem Header="Open in File Explorer" Click="OpenPhotoFolder"/>
+            <Separator/>
+            <MenuItem Header="Delete…" Click="DeletePhoto"/>
+        </ContextMenu>
+    </Button.ContextMenu>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="32"/>
+        </Grid.RowDefinitions>
+        <Grid Background="#101820" Margin="4,4,4,0">
+            <TextBlock x:Name="Placeholder" Text="Loading…" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       FontSize="12" Foreground="{StaticResource Muted}"/>
+            <Image x:Name="Thumbnail" Stretch="Uniform"/>
+        </Grid>
+        <TextBlock Grid.Row="1" Text="{Binding Name}" Margin="9,0" VerticalAlignment="Center"
+                   FontSize="12" TextTrimming="CharacterEllipsis"/>
+    </Grid>
+</Button>
