@@ -159,6 +159,36 @@ Require(scanEvents.Contains(ScanLog.Entry("FOLDER_SCANNED", root)) &&
     scanEvents.Contains(ScanLog.Entry("ROOT_UNTRACKED", root)), "Scan log includes indexing and removal of folders and images");
 Console.WriteLine("All verification checks passed.");
 
+string originalBundle = Directory.CreateDirectory(Path.Combine(work, "Portable A")).FullName;
+string originalPhotos = Directory.CreateDirectory(Path.Combine(originalBundle, "Family Photos")).FullName;
+string originalFile = Path.Combine(originalPhotos, "Family.png");
+File.WriteAllBytes(originalFile, samples[0]);
+string portableData = Path.Combine(originalBundle, "MickCasa", "Data");
+var portableCatalog = new PhotoCatalog(portableData);
+Require(portableCatalog.PreparePortable(originalBundle, originalPhotos), "Portable catalog seeds the family photos root");
+var portableIndexer = new FolderIndexer(portableCatalog, new PhotoImaging(Path.Combine(portableData, "thumbnails")));
+await portableIndexer.ScanAsync(originalPhotos, _ => Task.CompletedTask, CancellationToken.None);
+portableCatalog.SaveSelection(originalPhotos, originalPhotos);
+string portableKey = portableCatalog.Read(originalPhotos).Photos.Single().Thumbnail!;
+SqliteConnection.ClearAllPools();
+
+string movedBundle = Path.Combine(work, "Portable B");
+Directory.Move(originalBundle, movedBundle);
+string movedPhotos = Path.Combine(movedBundle, "Family Photos");
+portableData = Path.Combine(movedBundle, "MickCasa", "Data");
+portableCatalog = new PhotoCatalog(portableData);
+Require(!portableCatalog.PreparePortable(movedBundle, movedPhotos), "Moving the bundle does not require preparing a fresh catalog");
+Require(portableCatalog.ReadRoots().SequenceEqual([movedPhotos]) &&
+    portableCatalog.ReadSelection() == (movedPhotos, movedPhotos), "Moved roots and selection point to the new directory");
+var movedPhoto = portableCatalog.Read(movedPhotos).Photos.Single();
+Require(movedPhoto.Path == Path.Combine(movedPhotos, "Family.png") && File.Exists(movedPhoto.Path) &&
+    movedPhoto.Thumbnail == portableKey && portableCatalog.ReadThumbnail(portableKey) is not null,
+    "The moved catalog keeps its thumbnails and points to the original image in its new location");
+portableIndexer = new FolderIndexer(portableCatalog, new PhotoImaging(Path.Combine(portableData, "thumbnails")));
+var movedScan = await portableIndexer.ScanAsync(movedPhotos, _ => Task.CompletedTask, CancellationToken.None);
+Require(movedScan is { Complete: true, Examined: 1, Reused: 1 }, "A scan after relocation reuses the prepared thumbnail");
+Console.WriteLine("Portable catalog relocation passed.");
+
 async Task<ScanResult> RunScan(string label)
 {
     var elapsed = Stopwatch.StartNew();

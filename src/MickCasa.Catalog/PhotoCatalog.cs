@@ -113,6 +113,72 @@ public sealed class PhotoCatalog
         }
     }
 
+    public bool PreparePortable(string bundleDirectory, string photosDirectory)
+    {
+        using var trace = CodeTrace.Enter();
+        try
+        {
+            string prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundleDirectory));
+            if (!Path.EndsInDirectorySeparator(prefix)) prefix += Path.DirectorySeparatorChar;
+
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "SELECT value FROM settings WHERE key = 'portable_directory'";
+            string? previous = command.ExecuteScalar() as string;
+            if (previous is not null && !StringComparer.OrdinalIgnoreCase.Equals(previous, prefix))
+            {
+                command.CommandText = "PRAGMA defer_foreign_keys = ON";
+                command.ExecuteNonQuery();
+                string staging = $"mickcasa-portable-{Guid.NewGuid():N}/";
+                Rebase(previous, staging);
+                Rebase(staging, prefix);
+            }
+
+            command.Parameters.Clear();
+            command.CommandText = "REPLACE INTO settings VALUES ('portable_directory', $prefix)";
+            command.Parameters.AddWithValue("$prefix", prefix);
+            command.ExecuteNonQuery();
+            if (previous is null)
+            {
+                command.CommandText = "INSERT OR IGNORE INTO scan_roots (path) VALUES ($photos)";
+                command.Parameters.AddWithValue("$photos", photosDirectory);
+                command.ExecuteNonQuery();
+            }
+            transaction.Commit();
+            return previous is null;
+
+            void Rebase(string source, string target)
+            {
+                command.Parameters.Clear();
+                command.Parameters.AddWithValue("$old", source);
+                command.Parameters.AddWithValue("$new", target);
+                command.CommandText = """
+                    UPDATE folders SET
+                        root = $new || substr(root, length($old) + 1),
+                        path = $new || substr(path, length($old) + 1)
+                    WHERE substr(root, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE photos SET
+                        root = $new || substr(root, length($old) + 1),
+                        path = $new || substr(path, length($old) + 1),
+                        folder = $new || substr(folder, length($old) + 1)
+                    WHERE substr(root, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE scan_roots SET path = $new || substr(path, length($old) + 1)
+                    WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE settings SET value = $new || substr(value, length($old) + 1)
+                    WHERE key IN ('root', 'folder') AND substr(value, 1, length($old)) = $old COLLATE NOCASE;
+                    """;
+                command.ExecuteNonQuery();
+            }
+        }
+        catch (Exception error)
+        {
+            trace?.Fail(error);
+            throw;
+        }
+    }
+
     public (string? Root, string? Folder) ReadSelection()
     {
         using var trace = global::MickCasa.Catalog.CodeTrace.Enter("ReadSelection");

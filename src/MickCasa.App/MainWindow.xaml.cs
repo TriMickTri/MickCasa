@@ -170,6 +170,11 @@ public partial class MainWindow : Window
     }
 
     private PhotoImaging Imaging { get; }
+    private static string? PortableDirectory =>
+        File.Exists(Path.Combine(AppContext.BaseDirectory, "mickcasa-portable"))
+            ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))
+            : null;
+
     internal static string CatalogDirectory
     {
         get
@@ -177,6 +182,7 @@ public partial class MainWindow : Window
             using var trace = global::MickCasa.Catalog.CodeTrace.Enter("get_CatalogDirectory");
             try
             {
+                if (PortableDirectory is not null) return Path.Combine(AppContext.BaseDirectory, "Data");
                 return Path.GetFullPath(
                         Environment.GetEnvironmentVariable("MICKCASA_DATA_DIR") ??
                         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MickCasa"));
@@ -344,10 +350,15 @@ public partial class MainWindow : Window
             try
             {
                 firstTile.Restart();
+                string? portableDirectory = PortableDirectory;
+                string? portablePhotos = portableDirectory is null ? null : Path.Combine(portableDirectory, "Family Photos");
                 var loaded = await Task.Run(() =>
                 {
                     var database = new PhotoCatalog(CatalogDirectory);
-                    return (Catalog: database, Protection: FolderProtection.Load(CatalogDirectory), Selection: database.ReadSelection(),
+                    bool firstPortableScan = portablePhotos is not null &&
+                        database.PreparePortable(portableDirectory!, portablePhotos);
+                    return (Catalog: database, Protection: FolderProtection.Load(CatalogDirectory, portableDirectory),
+                        FirstPortableScan: firstPortableScan, Selection: database.ReadSelection(),
                         Roots: database.ReadRoots().Select(path => (Path: path, Snapshot: database.Read(path))).ToArray());
                 });
                 if (closing) return;
@@ -368,6 +379,8 @@ public partial class MainWindow : Window
                     Status.Text = "Cached catalog loaded. Rescan to check for changes.";
                 }
                 else Status.Text = "Ready";
+                if (loaded.FirstPortableScan && portablePhotos is not null && Directory.Exists(portablePhotos))
+                    StartScan([portablePhotos]);
             }
             catch (Exception error) { Report("Could not load the catalog", error); }
             finally { UpdateScanControls(); RefreshProtectionControls(); }
@@ -434,6 +447,12 @@ public partial class MainWindow : Window
             ScanButton.IsEnabled = SettingsButton.IsEnabled = ChooseButton.IsEnabled = false;
             try
             {
+                if (PortableDirectory is { } portable && added.Any(path =>
+                    PathComparer.Equals(portable, path) || !ContainsPath(portable, path)))
+                {
+                    Status.Text = "Choose folders inside the portable MickCasa drive.";
+                    return;
+                }
                 var snapshots = await Task.Run(() =>
                 {
                     var cached = added.Select(path => (Path: path, Snapshot: catalog.Read(path))).ToArray();

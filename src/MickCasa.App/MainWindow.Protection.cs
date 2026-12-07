@@ -75,7 +75,7 @@ public partial class MainWindow
                 Paths = remove ? current.Paths.Where(path => !PathComparer.Equals(path, folder.Path)).ToArray()
                     : [.. current.Paths, folder.Path]
             };
-            updated.Save(CatalogDirectory);
+            updated.Save(CatalogDirectory, PortableDirectory);
             protection = updated;
             changingFolders = true;
             try
