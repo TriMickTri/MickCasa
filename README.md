@@ -22,7 +22,13 @@ dotnet run --project .\src\MickCasa.App\MickCasa.App.csproj
 
 Click **Add folders…** and choose a folder with photos. MickCasa scans newly tracked folders automatically. Use **Settings** to manage tracked folders or change thumbnail size, and **Rescan** to pick up later changes. Click a thumbnail to open the viewer, then use **Previous**, **Next**, or the arrow keys to browse the folder.
 
-The window title shows the release version and build number. Settings shows the full build identifier, including the UTC timestamp and GUID. The release version starts at `1.0` and is set manually in [MickCasa.App.csproj](src/MickCasa.App/MickCasa.App.csproj). Each app build advances a local sequence stored in `src/MickCasa.App/obj/build-counter.txt`. Deleting that counter resets the local sequence. The timestamp and GUID still distinguish builds across workspaces.
+The window title shows the release version and build number. Settings shows the full build identifier, including the UTC timestamp and GUID. The release version is set manually in [MickCasa.App.csproj](src/MickCasa.App/MickCasa.App.csproj). Each app build advances a local sequence stored in `src/MickCasa.App/obj/build-counter.txt`. Deleting that counter resets the local sequence. The timestamp and GUID still distinguish builds across workspaces.
+
+The Git tag `v1.0` preserves the 1.0 source. To check it out in a separate folder while keeping your 1.1 work open, run this from the repository.
+
+```powershell
+git worktree add --detach ../MickCasa-1.0 v1.0
+```
 
 ## Prepare a portable photo drive
 
@@ -49,7 +55,7 @@ Install the [Inno Setup compiler](https://jrsoftware.org/inno-setup/downloads), 
 .\installer\Build-Installer.ps1 -Compiler 'C:\Path\To\ISCC.exe'
 ```
 
-The script writes `artifacts\installer\MickCasa-Setup-1.0-win-x64.exe` for release 1.0. The installer targets Windows 11 and Windows 10 22H2 on x64-compatible PCs. It includes .NET, installs for the current user, and adds a Start menu shortcut. The generated installer is unsigned, so Windows may display a SmartScreen warning.
+The script writes `artifacts\installer\MickCasa-Setup-1.1-win-x64.exe` for version 1.1. The installer targets Windows 11 and Windows 10 22H2 on x64-compatible PCs. It includes .NET, installs for the current user, and adds a Start menu shortcut. The generated installer is unsigned, so Windows may display a SmartScreen warning.
 
 ## Catalog and privacy
 
