@@ -1,5 +1,4 @@
 #define AppName "MickCasa"
-#define AppVersion "0.1.0"
 #define AppExe "MickCasa.App.exe"
 
 [Setup]

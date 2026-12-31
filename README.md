@@ -1,6 +1,16 @@
 # MickCasa
 
-MickCasa is a Windows desktop photo browser for collections on your PC or an external drive. It indexes JPG, JPEG, and PNG files and stores thumbnails in a local SQLite catalog. You can prepare a portable drive in advance so family members can browse the photos without installing the app or running the first scan themselves.
+MickCasa is a Windows desktop photo and video browser for collections on your PC or an external drive. It indexes JPG, JPEG, and PNG photos and stores their thumbnails in a local SQLite catalog. You can prepare a portable drive in advance so family members can browse the photos without installing the app or running the first scan themselves.
+
+Use **Rescan** to find MP4, M4V, MOV, AVI, and WMV files in tracked folders and generate thumbnails for existing videos. Videos have a play badge, and MickCasa caches the preview frames Windows can extract. Click a video to play it in the viewer, where you can pause, restart, or use the seek bar to jump to a different position. Playback and preview availability depend on Windows media support.
+
+Select a folder in the left pane to browse its photos and videos and those in its subfolders. Each folder with media has its own heading. Opening an item expands its path in the folder tree and keeps the gallery on the folder you selected.
+
+MickCasa honors JPEG EXIF orientation. For MP4, M4V, and MOV playback, it checks the video track’s display matrix for quarter turns when the player still reports the original aspect ratio. Use **Rotate right** in the viewer when a photo or video needs an adjustment. Each click adds 90 degrees to the displayed orientation and saves the adjustment in the catalog.
+
+Use **New album…** in the left pane to create an album, then select its name to browse it. Choose **Add to album…** from a tile’s right-click menu or from the viewer to add an item. You can also enter a new album name in that dialog. Use **Edit tags…** in either place to open the Add/Remove dialog for photos and videos. Albums and tags live in MickCasa’s catalog and refer to the original file paths. Moves through MickCasa carry the metadata to the destination. Moves outside MickCasa require adding the item at its new path.
+
+The viewer lists the albums and tags for the current photo or video. Click a tag in the viewer or under **Tags** in the left pane to browse matching items grouped by folder. Drag the divider to resize the left pane.
 
 ## Run from source
 
@@ -11,6 +21,8 @@ dotnet run --project .\src\MickCasa.App\MickCasa.App.csproj
 ```
 
 Click **Add folders…** and choose a folder with photos. MickCasa scans newly tracked folders automatically. Use **Settings** to manage tracked folders or change thumbnail size, and **Rescan** to pick up later changes. Click a thumbnail to open the viewer, then use **Previous**, **Next**, or the arrow keys to browse the folder.
+
+The window title shows the release version and build number. Settings shows the full build identifier, including the UTC timestamp and GUID. The release version starts at `1.0` and is set manually in [MickCasa.App.csproj](src/MickCasa.App/MickCasa.App.csproj). Each app build advances a local sequence stored in `src/MickCasa.App/obj/build-counter.txt`. Deleting that counter resets the local sequence. The timestamp and GUID still distinguish builds across workspaces.
 
 ## Prepare a portable photo drive
 
@@ -37,7 +49,7 @@ Install the [Inno Setup compiler](https://jrsoftware.org/inno-setup/downloads), 
 .\installer\Build-Installer.ps1 -Compiler 'C:\Path\To\ISCC.exe'
 ```
 
-The script writes `artifacts\installer\MickCasa-Setup-0.1.0-win-x64.exe`. The installer targets Windows 11 and Windows 10 22H2 on x64-compatible PCs. It includes .NET, installs for the current user, and adds a Start menu shortcut. The generated installer is unsigned, so Windows may display a SmartScreen warning.
+The script writes `artifacts\installer\MickCasa-Setup-1.0-win-x64.exe` for release 1.0. The installer targets Windows 11 and Windows 10 22H2 on x64-compatible PCs. It includes .NET, installs for the current user, and adds a Start menu shortcut. The generated installer is unsigned, so Windows may display a SmartScreen warning.
 
 ## Catalog and privacy
 

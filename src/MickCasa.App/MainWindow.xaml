@@ -26,6 +26,7 @@
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
             <Setter Property="ToolTip" Value="{Binding Path}"/>
+            <EventSetter Event="Loaded" Handler="AttachFolderMenu"/>
         </Style>
     </Window.Resources>
     <DockPanel>
@@ -34,7 +35,7 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="ChooseButton" Content="Add folders…" Click="ChooseFolder" IsEnabled="False"
-                            Background="{StaticResource Accent}" Foreground="#142720" FontWeight="SemiBold"/>
+                            Background="{StaticResource PrimaryAction}" Foreground="{StaticResource AccentInk}" FontWeight="SemiBold"/>
                     <Button x:Name="ScanButton" Content="Rescan" Margin="8,0,0,0" Click="ScanOrCancel" IsEnabled="False"/>
                     <Button x:Name="SettingsButton" Content="Settings" Margin="8,0,0,0" Click="OpenSettings" IsEnabled="False"/>
                 </StackPanel>
@@ -62,8 +63,9 @@
         </Border>
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="260"/>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="FolderPaneColumn" Width="260" MinWidth="180" MaxWidth="520"/>
+                <ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="*" MinWidth="340"/>
             </Grid.ColumnDefinitions>
             <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
                 <DockPanel Margin="10,0,10,8">
@@ -72,6 +74,27 @@
                         <TextBlock x:Name="RootPath" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                     </StackPanel>
+                    <DockPanel x:Name="OrganizerPane" DockPanel.Dock="Bottom" Margin="0,10,0,4">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                            <Button x:Name="NewAlbumButton" DockPanel.Dock="Right" Content="New album…" Click="CreateAlbum"
+                                    Padding="8,4" IsEnabled="False"/>
+                            <TextBlock Text="Albums" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                        <ListBox x:Name="AlbumList" DisplayMemberPath="Name" SelectionChanged="SelectAlbum" MaxHeight="112"
+                                 Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" BorderThickness="0"
+                                 AutomationProperties.Name="Albums" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        <TextBlock Grid.Row="1" Text="Tags" FontSize="16" FontWeight="SemiBold" Margin="10,7,0,4"/>
+                        <ListBox x:Name="TagList" Grid.Row="2" SelectionChanged="SelectTag" MaxHeight="112"
+                                 Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" BorderThickness="0"
+                                 AutomationProperties.Name="Tags" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        </Grid>
+                    </DockPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,4">
                         <TextBlock Text="Protected folders" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,6"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -92,7 +115,11 @@
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
                 </DockPanel>
             </Border>
-            <DockPanel Grid.Column="1" Margin="22,0,16,12">
+            <GridSplitter x:Name="FolderPaneSplitter" Grid.Column="1" HorizontalAlignment="Stretch"
+                          Background="{StaticResource Line}" ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" ShowsPreview="True"
+                          AutomationProperties.Name="Resize folder pane" ToolTip="Drag to resize the folder pane"/>
+            <DockPanel Grid.Column="2" Margin="16,0,16,12">
                 <StackPanel DockPanel.Dock="Top" Margin="4,18,8,14">
                     <TextBlock x:Name="FolderTitle" Text="Photo library" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="PhotoCount" Margin="0,3,0,0" Foreground="{StaticResource Muted}"/>
@@ -118,16 +145,29 @@
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <ItemsControl ItemsSource="{Binding}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><UniformGrid Columns="{DynamicResource ThumbnailColumns}" Rows="1"/></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <local:PhotoTile Margin="4,4,6,6" Click="OpenPhoto"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <Grid>
+                                    <TextBlock x:Name="GroupHeading" Text="{Binding Heading}" Margin="4,14,6,5"
+                                               Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Heading}"/>
+                                    <ItemsControl x:Name="TileRow" ItemsSource="{Binding Tiles}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="{DynamicResource ThumbnailColumns}" Rows="1"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <local:PhotoTile Margin="4,4,6,6" Click="OpenPhoto"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Heading}" Value="{x:Null}">
+                                        <Setter TargetName="GroupHeading" Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tiles}" Value="{x:Null}">
+                                        <Setter TargetName="TileRow" Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -136,11 +176,15 @@
                                IsHitTestVisible="False"/>
                 </Grid>
             </DockPanel>
-            <Border x:Name="Viewer" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{StaticResource Canvas}">
+            <Border x:Name="Viewer" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{StaticResource Canvas}">
                 <DockPanel Margin="24,16">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                         <Button x:Name="BackButton" DockPanel.Dock="Left" Content="‹  Back to photos" Click="ClosePhoto" Margin="0,0,16,0"/>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0">
+                            <Button x:Name="RotateButton" Content="Rotate right" Click="RotateViewerItem" Margin="0,0,8,0"
+                                    ToolTip="Rotate 90 degrees clockwise in MickCasa"/>
+                            <Button Content="Add to album…" Click="AddViewerItemToAlbum" Margin="0,0,8,0"/>
+                            <Button Content="Edit tags…" Click="EditViewerItemTags" Margin="0,0,8,0"/>
                             <Button x:Name="PreviousPhotoButton" Content="‹  Previous" Click="PreviousPhoto" ToolTip="Previous photo (Left Arrow)"/>
                             <Button x:Name="NextPhotoButton" Content="Next  ›" Click="NextPhoto" ToolTip="Next photo (Right Arrow)" Margin="8,0,0,0"/>
                         </StackPanel>
@@ -149,8 +193,41 @@
                     </DockPanel>
                     <TextBlock x:Name="ViewerStatus" DockPanel.Dock="Bottom" Foreground="{StaticResource Muted}"
                                TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <Border Background="#0D1319" CornerRadius="6">
-                        <Image x:Name="LargePhoto" Stretch="Uniform"/>
+                    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="100" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="ViewerAlbums" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock DockPanel.Dock="Left" Text="Tags" Foreground="{StaticResource Muted}" Margin="0,4,10,0"/>
+                                <TextBlock x:Name="ViewerNoTags" DockPanel.Dock="Left" Text="None" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
+                                <ItemsControl x:Name="ViewerTags">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding}" Click="BrowseViewerTag" Padding="9,3" Margin="0,0,5,4"
+                                                    ToolTip="Browse items with this tag"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DockPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <DockPanel x:Name="VideoControls" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Left" x:Name="PlayVideoButton" Content="Pause" Click="ToggleVideoPlayback"/>
+                        <Button DockPanel.Dock="Left" x:Name="RestartVideoButton" Content="Restart" Click="RestartVideo" Margin="8,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Right" x:Name="VideoTime" VerticalAlignment="Center"
+                                   Foreground="{StaticResource Muted}" Margin="4,0,0,0"/>
+                        <Slider x:Name="VideoSeekBar" AutomationProperties.Name="Video position"
+                                VerticalAlignment="Center" Margin="14,0,10,0" IsEnabled="False"
+                                IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10"
+                                ValueChanged="VideoSeekChanged" Thumb.DragStarted="BeginVideoSeek"
+                                Thumb.DragCompleted="EndVideoSeek"/>
+                    </DockPanel>
+                    <Border Background="{StaticResource MediaBackdrop}" CornerRadius="6">
+                        <Grid x:Name="ViewerContent">
+                            <Image x:Name="LargePhoto" Stretch="Uniform"/>
+                        </Grid>
                     </Border>
                 </DockPanel>
             </Border>

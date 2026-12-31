@@ -3,13 +3,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Canvas" Color="#141B22"/>
-        <SolidColorBrush x:Key="Panel" Color="#1C262F"/>
-        <SolidColorBrush x:Key="Surface" Color="#25323D"/>
-        <SolidColorBrush x:Key="Line" Color="#354550"/>
-        <SolidColorBrush x:Key="Ink" Color="#F1F4F4"/>
-        <SolidColorBrush x:Key="Muted" Color="#B0C0CA"/>
-        <SolidColorBrush x:Key="Accent" Color="#A6E0CD"/>
+        <SolidColorBrush x:Key="Canvas" Color="#0C132A"/>
+        <SolidColorBrush x:Key="Panel" Color="#131E3B"/>
+        <SolidColorBrush x:Key="Surface" Color="#1D2B50"/>
+        <SolidColorBrush x:Key="Line" Color="#3D507D"/>
+        <SolidColorBrush x:Key="Ink" Color="#F2F6FF"/>
+        <SolidColorBrush x:Key="Muted" Color="#B9C8E9"/>
+        <SolidColorBrush x:Key="Accent" Color="#67ECD9"/>
+        <SolidColorBrush x:Key="AccentInk" Color="#071429"/>
+        <SolidColorBrush x:Key="MediaBackdrop" Color="#080F23"/>
+        <LinearGradientBrush x:Key="PrimaryAction" StartPoint="0,0.5" EndPoint="1,0.5">
+            <GradientStop Color="#67ECD9" Offset="0"/>
+            <GradientStop Color="#63C9FF" Offset="0.55"/>
+            <GradientStop Color="#C2A4FF" Offset="1"/>
+        </LinearGradientBrush>
         <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
             <Style.Triggers>

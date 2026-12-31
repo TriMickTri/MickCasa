@@ -7,6 +7,9 @@
         Loaded="TileLoaded" Unloaded="TileUnloaded" DataContextChanged="PhotoChanged">
     <Button.ContextMenu>
         <ContextMenu Opened="PhotoMenuOpened">
+            <MenuItem Header="Add to album…" Click="AddToAlbum"/>
+            <MenuItem Header="Edit tags…" Click="EditTags"/>
+            <Separator/>
             <MenuItem Header="Move…" Click="MovePhoto"/>
             <MenuItem Header="Copy…" Click="CopyPhoto"/>
             <MenuItem Header="Send…" Click="SendPhoto" ToolTip="Attach the photo to a new email"/>
@@ -20,10 +23,15 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="32"/>
         </Grid.RowDefinitions>
-        <Grid Background="#101820" Margin="4,4,4,0">
+        <Grid Background="{StaticResource MediaBackdrop}" Margin="4,4,4,0">
             <TextBlock x:Name="Placeholder" Text="Loading…" HorizontalAlignment="Center" VerticalAlignment="Center"
                        FontSize="12" Foreground="{StaticResource Muted}"/>
             <Image x:Name="Thumbnail" Stretch="Uniform"/>
+            <Border x:Name="VideoBadge" Visibility="Collapsed" Background="{StaticResource MediaBackdrop}"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="5" Padding="5,2" CornerRadius="4">
+                <TextBlock Text="▶" Foreground="{StaticResource Ink}" FontSize="12"/>
+            </Border>
         </Grid>
         <TextBlock Grid.Row="1" Text="{Binding Name}" Margin="9,0" VerticalAlignment="Center"
                    FontSize="12" TextTrimming="CharacterEllipsis"/>

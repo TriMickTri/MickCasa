@@ -6,6 +6,11 @@ namespace MickCasa.App;
 
 public partial class App : Application
 {
+    internal static string ReleaseIdentifier { get; } = typeof(App).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+        .Single().InformationalVersion;
+
     private Mutex? instance;
     private bool ownsMutex;
 

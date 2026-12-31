@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
         {
             paths = new ObservableCollection<string>(roots);
             InitializeComponent();
+            FullBuild.Text = App.ReleaseIdentifier;
             TrackedFolders.ItemsSource = paths;
             ThumbnailSize.SelectedIndex = thumbnailSize switch { "Small" => 0, "Large" => 2, _ => 1 };
             CodeTraceToggle.IsChecked = codeTrace;

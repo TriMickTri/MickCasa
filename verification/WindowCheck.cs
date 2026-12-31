@@ -2,6 +2,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MickCasa.App;
@@ -68,6 +69,14 @@ internal static class WindowCheck
         Require(selector.Items.Count == 2, "Both scan roots are present in the tree.");
         if (restore)
         {
+            var splitter = Named<GridSplitter>(window, "FolderPaneSplitter");
+            var folderColumn = (ColumnDefinition)window.FindName("FolderPaneColumn");
+            double originalWidth = folderColumn.ActualWidth;
+            splitter.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+            splitter.RaiseEvent(new DragDeltaEventArgs(50, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+            splitter.RaiseEvent(new DragCompletedEventArgs(50, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+            window.UpdateLayout();
+            Require(Math.Abs(folderColumn.ActualWidth - originalWidth - 50) < 1, "The splitter resizes the folder pane.");
             var cachedTile = await WaitFor(() => ReadyTile(grid), "cached subfolder thumbnail");
             var caption = Descendants<TextBlock>(cachedTile).Single(text => text.Text == "Oriented.jpg");
             Require(Equals(cachedTile.Background, window.FindResource("Surface")) &&
@@ -86,6 +95,11 @@ internal static class WindowCheck
                     Require(Named<ComboBox>(settings, "ThumbnailSize").Items.Count == 3, "Thumbnail size is available in Settings.");
                     Require(Named<CheckBox>(settings, "CodeTraceToggle").IsChecked == CodeTrace.ReadSetting(
                         Environment.GetEnvironmentVariable("MICKCASA_DATA_DIR")!), "Settings shows the saved Code trace state.");
+                    string fullBuild = Named<TextBox>(settings, "FullBuild").Text;
+                    var identifier = fullBuild.Split('+', 2);
+                    Require(identifier.Length == 2 && identifier[1].Split('.').Length == 3 &&
+                        window.Title == $"MickCasa {identifier[0]} · Build {identifier[1].Split('.', 2)[0]}",
+                        "Settings shows the full identifier and the title shows the build number.");
                 }
                 finally { settings.Close(); }
             });
@@ -103,14 +117,45 @@ internal static class WindowCheck
             photoMenu.PlacementTarget = cachedTile;
             photoMenu.IsOpen = true;
             var actions = photoMenu.Items.OfType<MenuItem>().ToArray();
-            Require(actions.Select(item => item.Header).SequenceEqual(new[] { "Move…", "Copy…", "Send…", "Open in File Explorer", "Delete…" }) &&
+            Require(actions.Select(item => item.Header).SequenceEqual(new[] { "Add to album…", "Edit tags…", "Move…", "Copy…", "Send…", "Open in File Explorer", "Delete…" }) &&
                 actions.All(item => item.IsEnabled && Equals(item.Foreground, SystemColors.MenuTextBrush)),
-                "The photo context menu contains all four actions with readable labels.");
+                "The photo context menu contains the organizer and file actions with readable labels.");
+            var portrait = (Photo)cachedTile.DataContext;
+            var addAlbum = FillOrganizer(window, "Add to album", "Fixture album");
+            actions[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await addAlbum;
             photoMenu.IsOpen = false;
+            var albumList = Named<ListBox>(window, "AlbumList");
+            var album = await WaitFor(() => albumList.Items.OfType<Album>().FirstOrDefault(item => item.Name == "Fixture album"),
+                "album added from the tile menu");
+            albumList.SelectedItem = album;
+            await WaitFor(() => folderTitle.Text == album.Name ? ReadyTile(grid) : null, "album gallery");
+            var database = new PhotoCatalog(Environment.GetEnvironmentVariable("MICKCASA_DATA_DIR")!);
+            Require(database.ReadAlbumPaths(album.Id).SequenceEqual(new[] { portrait.Path }), "Album membership persisted.");
+            var rootRow = await WaitFor(() => selector.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem, "root folder");
+            rootRow.IsExpanded = true;
+            var nestedRow = await WaitFor(() => rootRow.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem, "nested folder");
+            nestedRow.IsSelected = true;
+            cachedTile = await WaitFor(() => ReadyTile(grid), "nested photo after leaving album");
             Click(cachedTile);
+            var editTags = EditFixtureTags(window);
+            var tagsButton = Descendants<Button>(window).Single(button => Equals(button.Content, "Edit tags…"));
+            Click(tagsButton);
+            await editTags;
+            await WaitFor(() => database.ReadTags(portrait.Path).SequenceEqual(new[] { "Family", "Vacation" })
+                ? tagsButton : null, "tags saved and deduplicated");
+            var viewerAlbums = Named<TextBlock>(window, "ViewerAlbums");
+            var viewerTags = Named<ItemsControl>(window, "ViewerTags");
+            var vacationButton = await WaitFor(() => viewerAlbums.Text.Contains("Fixture album")
+                ? Descendants<Button>(viewerTags).FirstOrDefault(button => Equals(button.Content, "Vacation")) : null,
+                "album membership and tag buttons shown in viewer");
             Require(!Named<Button>(window, "PreviousPhotoButton").IsEnabled &&
                 !Named<Button>(window, "NextPhotoButton").IsEnabled, "A one-photo folder has no neighbors.");
-            Click(Named<Button>(window, "BackButton"));
+            Click(vacationButton);
+            var taggedTile = await WaitFor(() => folderTitle.Text == "Vacation" ? ReadyTile(grid) : null,
+                "matching photo in tag gallery");
+            Require(((Photo)taggedTile.DataContext).Path == portrait.Path, "Tag gallery shows the tagged photo.");
+            nestedRow.IsSelected = true;
             await ExerciseProtection(window, selector, folderTitle);
             await PrintDetails(window);
             return;
@@ -129,6 +174,7 @@ internal static class WindowCheck
         scroll.ScrollToVerticalOffset(600);
         await WaitFor(() => scroll.VerticalOffset >= 590 ? scroll : null, "scroll offset");
         var tile = await WaitFor(() => ReadyTile(grid, insideViewport: true), "decoded tile after scrolling");
+        double browseOffset = scroll.VerticalOffset;
         Console.WriteLine($"Scrolled and found a decoded tile in {interaction.Elapsed.TotalMilliseconds:F0} ms during scan. Realized {realized} tile controls for {rowCount} rows at sample time.");
         interaction.Restart();
         Click(tile);
@@ -146,12 +192,18 @@ internal static class WindowCheck
         await WaitFor(() => large.Source, "original full-size photo");
         Console.WriteLine($"Opened a large photo in {interaction.Elapsed.TotalMilliseconds:F0} ms during scan.");
         Click(Named<Button>(window, "BackButton"));
-        Require(Math.Abs(scroll.VerticalOffset - 600) < 12, "The viewer preserved browsing position.");
+        Require(Math.Abs(scroll.VerticalOffset - browseOffset) < 12,
+            $"The viewer preserved browsing position ({browseOffset:F0} to {scroll.VerticalOffset:F0}).");
         Require(scan.Content as string == "Cancel scan", "Still scanning while switching folders.");
         var branch = await WaitFor(() => selector.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem, "scan root");
         branch.IsExpanded = true;
         var nested = await WaitFor(() => branch.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem,
             "nested folder discovery");
+        var rootMenu = await WaitFor(() => branch.ContextMenu, "root folder menu");
+        var nestedMenu = await WaitFor(() => nested.ContextMenu, "nested folder menu");
+        Require(!ReferenceEquals(rootMenu, nestedMenu) &&
+            nestedMenu.Items.OfType<MenuItem>().Single().Header as string == "Open in File Explorer",
+            "Folder rows have their own Explorer menu.");
         interaction.Restart();
         nested.IsSelected = true;
         Require(folderTitle.Text == "Nested", "Nested folder selected.");
@@ -162,9 +214,51 @@ internal static class WindowCheck
         nested.IsExpanded = true;
         await WaitFor(() => nested.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem,
             "grandchild folder beneath Nested");
+        branch.IsSelected = true;
+        branch.IsExpanded = false;
+        grid.ScrollIntoView(grid.Items[grid.Items.Count - 2]);
+        await WaitFor(() => Descendants<TextBlock>(grid)
+            .FirstOrDefault(text => text.IsVisible && text.Name == "GroupHeading" && text.Text == "Nested"),
+            "visible heading for the descendant folder group");
+        grid.ScrollIntoView(grid.Items[grid.Items.Count - 1]);
+        var nestedTile = await WaitFor(() => Descendants<PhotoTile>(grid)
+            .FirstOrDefault(candidate => candidate.DataContext is Photo { Name: "Oriented.jpg" }),
+            "descendant photo in the root gallery");
+        Click(nestedTile);
+        Require(branch.IsExpanded && branch.IsSelected, "Opening the descendant expands its tree path and preserves the root selection.");
+        Click(Named<Button>(window, "BackButton"));
+        nested.IsSelected = true;
         Require(status.Text.Contains("1 failed"), "Corrupt photo is visible in scan status.");
         Console.WriteLine(status.Text);
         await PrintDetails(window);
+    }
+
+    private static async Task FillOrganizer(MainWindow window, string title, string value)
+    {
+        var dialog = await WaitFor(() => window.OwnedWindows.OfType<Window>().FirstOrDefault(child => child.Title == title && child.IsVisible),
+            title);
+        if (title == "Add to album") Descendants<ComboBox>(dialog).Single().Text = value;
+        else Descendants<TextBox>(dialog).Single().Text = value;
+        Click(Descendants<Button>(dialog).Single(button => button.IsDefault));
+    }
+
+    private static async Task EditFixtureTags(MainWindow window)
+    {
+        var dialog = await WaitFor(() => window.OwnedWindows.OfType<EditTagsWindow>().FirstOrDefault(child => child.IsVisible),
+            "Edit tags dialog");
+        var assigned = Named<ListBox>(dialog, "AssignedTags");
+        var remove = Named<Button>(dialog, "RemoveTagButton");
+        var input = Named<ComboBox>(dialog, "TagInput");
+        assigned.SelectAll();
+        Click(remove);
+        foreach (string tag in new[] { "Family", "Vacation", "family", "Remove me" })
+        {
+            input.Text = tag;
+            Click(Named<Button>(dialog, "AddTagButton"));
+        }
+        Click(remove);
+        Require(assigned.Items.Cast<string>().SequenceEqual(new[] { "Family", "Vacation" }), "Tags were added, deduplicated, and removed.");
+        Click(Descendants<Button>(dialog).Single(button => button.IsDefault));
     }
 
     private static async Task PrintDetails(MainWindow window)

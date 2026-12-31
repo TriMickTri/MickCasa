@@ -55,6 +55,18 @@ public partial class PhotoTile : Button
             throw;
         }
     }
+
+    private void AddToAlbum(object sender, RoutedEventArgs e)
+    {
+        if (menuPhoto is { } photo && Window.GetWindow(this) is MainWindow window)
+            window.AddToAlbum(photo);
+    }
+
+    private void EditTags(object sender, RoutedEventArgs e)
+    {
+        if (menuPhoto is { } photo && Window.GetWindow(this) is MainWindow window)
+            window.EditTags(photo);
+    }
     private void CopyPhoto(object sender, RoutedEventArgs e)
     {
         using var trace = global::MickCasa.Catalog.CodeTrace.Enter("CopyPhoto");
@@ -166,13 +178,16 @@ public partial class PhotoTile : Button
             loading?.Cancel();
             Thumbnail.Source = null;
             Visibility = DataContext is Photo ? Visibility.Visible : Visibility.Hidden;
+            VideoBadge.Visibility = Visibility.Collapsed;
             if (DataContext is not Photo photo || Window.GetWindow(this) is not MainWindow window) return;
+            Thumbnail.LayoutTransform = MainWindow.RotationTransform(window.ManualRotation(photo.Path));
 
             Placeholder.Visibility = Visibility.Visible;
+            VideoBadge.Visibility = photo.IsVideo ? Visibility.Visible : Visibility.Collapsed;
             if (photo.Thumbnail is not { } key)
             {
-                Placeholder.Text = "Preview unavailable";
-                ToolTip = $"{photo.Path}\n{photo.Error}";
+                Placeholder.Text = photo.IsVideo && photo.Error is null ? "Video" : "Preview unavailable";
+                ToolTip = photo.Error is null ? photo.Path : $"{photo.Path}\n{photo.Error}";
                 return;
             }
 

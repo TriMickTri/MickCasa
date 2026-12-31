@@ -1,0 +1,57 @@
+<Project>
+  <UsingTask TaskName="CreateMickCasaBuildNumber"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <CounterPath ParameterType="System.String" Required="true" />
+      <BuildNumber ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Globalization" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Threading" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(Path.GetDirectoryName(CounterPath));
+        FileStream counter;
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                counter = new FileStream(CounterPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                break;
+            }
+            catch (IOException error) when ((error.HResult & 0xFFFF) == 32 && attempt < 100)
+            {
+                Thread.Sleep(25);
+            }
+        }
+
+        using (counter)
+        using (var reader = new StreamReader(counter, Encoding.UTF8, true, 1024, true))
+        {
+            string saved = reader.ReadToEnd();
+            long previous = saved.Length == 0 ? 0 : long.Parse(saved, CultureInfo.InvariantCulture);
+            long next = checked(previous + 1);
+            byte[] value = Encoding.ASCII.GetBytes(next.ToString(CultureInfo.InvariantCulture));
+            counter.Position = 0;
+            counter.Write(value, 0, value.Length);
+            counter.SetLength(value.Length);
+            BuildNumber = string.Format(CultureInfo.InvariantCulture, "{0:D6}.{1:yyyyMMdd-HHmmssfff}Z.{2:N}",
+                next, DateTime.UtcNow, Guid.NewGuid());
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="StampMickCasaBuild"
+          BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(MSBuildProjectName)' == 'MickCasa.App'">
+    <CreateMickCasaBuildNumber CounterPath="$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)build-counter.txt">
+      <Output TaskParameter="BuildNumber" PropertyName="MickCasaBuildNumber" />
+    </CreateMickCasaBuildNumber>
+    <PropertyGroup>
+      <InformationalVersion>$(Version)+$(MickCasaBuildNumber)</InformationalVersion>
+    </PropertyGroup>
+  </Target>
+</Project>

@@ -170,13 +170,15 @@ public sealed class FolderIndexer(PhotoCatalog catalog, PhotoImaging imaging)
                                 pending.Push(child);
                             }
                         }
-                        else if (entries.Current is FileInfo file && IsPhoto(file.Extension))
+                        else if (entries.Current is FileInfo file &&
+                                 (IsPhoto(file.Extension) || Photo.IsVideoExtension(file.Extension)))
                         {
                             examined++;
                             missingPhotos.Remove(file.FullName);
                             oldPhotos.TryGetValue(file.FullName, out var old);
                             var photo = Inspect(file, directory.FullName, old, thumbnails);
-                            if (old?.Thumbnail is not null && old.Thumbnail == photo.Thumbnail) reused++;
+                            if (ReferenceEquals(photo, old) || old?.Thumbnail is not null && old.Thumbnail == photo.Thumbnail)
+                                reused++;
                             if (!ReferenceEquals(photo, old)) photos.Add(photo);
                             else events.Add(ScanLog.Entry("IMAGE_REUSED", photo.Path));
                             if (photo.Error is not null)
@@ -287,10 +289,14 @@ public sealed class FolderIndexer(PhotoCatalog catalog, PhotoImaging imaging)
                     }
                 }
 
-                byte[] bytes = PhotoImaging.CreateThumbnail(file.FullName);
+                bool isVideo = Photo.IsVideoExtension(file.Extension);
+                byte[]? bytes = isVideo ? VideoThumbnail.Create(file.FullName) : PhotoImaging.CreateThumbnail(file.FullName);
                 file.Refresh();
                 if (file.Length != length || file.LastWriteTimeUtc.Ticks != modified)
                     throw new IOException("The file changed during indexing. Rescan to retry.");
+                if (bytes is null)
+                    return old is { Thumbnail: null, Error: null } && old.Length == length && old.Modified == modified
+                        ? old : new Photo(file.FullName, folder, length, modified, null, null);
                 string thumbnail = Guid.NewGuid().ToString("N");
                 thumbnails.Add(thumbnail, bytes);
                 return new Photo(file.FullName, folder, length, modified, thumbnail, null) { ThumbnailStored = true };

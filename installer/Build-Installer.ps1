@@ -14,7 +14,9 @@ try {
     dotnet publish $project -c Release -r win-x64 --self-contained true -o $staging.FullName
     if ($LASTEXITCODE -ne 0) { throw 'MickCasa publish failed.' }
 
-    & $compilerPath "/DPayloadDir=$($staging.FullName)" $setup
+    $assembly = Join-Path $staging.FullName 'MickCasa.App.dll'
+    $version = ([Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion -split '\+', 2)[0]
+    & $compilerPath "/DPayloadDir=$($staging.FullName)" "/DAppVersion=$version" $setup
     if ($LASTEXITCODE -ne 0) { throw 'MickCasa installer compilation failed.' }
 }
 finally {

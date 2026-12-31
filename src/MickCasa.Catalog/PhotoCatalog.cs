@@ -21,11 +21,15 @@ public sealed record Photo(string Path, string Folder, long Length, long Modifie
         }
     }
     public bool ThumbnailStored { get; init; }
+    public bool IsVideo => IsVideoExtension(System.IO.Path.GetExtension(Path));
+
+    public static bool IsVideoExtension(string extension) =>
+        extension.ToLowerInvariant() is ".mp4" or ".m4v" or ".mov" or ".avi" or ".wmv";
 }
 
 public sealed record CatalogSnapshot(List<string> Folders, List<Photo> Photos);
 
-public sealed class PhotoCatalog
+public sealed partial class PhotoCatalog
 {
     private readonly string connectionString;
     public string DataDirectory { get; }
@@ -75,6 +79,23 @@ public sealed class PhotoCatalog
                 CREATE TABLE IF NOT EXISTS thumbnails (
                     key TEXT PRIMARY KEY, image BLOB NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS albums (
+                    id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS album_items (
+                    album_id INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+                    path TEXT NOT NULL COLLATE NOCASE,
+                    PRIMARY KEY (album_id, path)
+                ) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS media_tags (
+                    path TEXT NOT NULL COLLATE NOCASE, tag TEXT NOT NULL COLLATE NOCASE,
+                    PRIMARY KEY (path, tag)
+                ) WITHOUT ROWID;
+                CREATE INDEX IF NOT EXISTS album_items_by_path ON album_items(path, album_id);
+                CREATE TABLE IF NOT EXISTS media_rotations (
+                    path TEXT PRIMARY KEY COLLATE NOCASE,
+                    degrees INTEGER NOT NULL CHECK (degrees IN (90, 180, 270))
+                ) WITHOUT ROWID;
                 CREATE TRIGGER IF NOT EXISTS delete_replaced_thumbnail
                 AFTER UPDATE OF thumbnail ON photos
                 WHEN OLD.thumbnail IS NOT NEW.thumbnail
@@ -165,6 +186,12 @@ public sealed class PhotoCatalog
                         folder = $new || substr(folder, length($old) + 1)
                     WHERE substr(root, 1, length($old)) = $old COLLATE NOCASE;
                     UPDATE scan_roots SET path = $new || substr(path, length($old) + 1)
+                    WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE album_items SET path = $new || substr(path, length($old) + 1)
+                    WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE media_tags SET path = $new || substr(path, length($old) + 1)
+                    WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE media_rotations SET path = $new || substr(path, length($old) + 1)
                     WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
                     UPDATE settings SET value = $new || substr(value, length($old) + 1)
                     WHERE key IN ('root', 'folder') AND substr(value, 1, length($old)) = $old COLLATE NOCASE;

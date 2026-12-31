@@ -49,6 +49,7 @@ public partial class MainWindow
         }
         if (protection is null || !AskForPassword(protection)) return;
         protectedUnlocked = true;
+        RefreshTagChoices();
         RefreshProtectionControls();
         if (protectedFolders.Count > 0) SelectEntry(protectedFolders[0]);
     }
@@ -105,12 +106,15 @@ public partial class MainWindow
     {
         using var trace = CodeTrace.Enter();
         protectedUnlocked = false;
+        if (Viewer.Visibility == Visibility.Visible) ClosePhoto(this, new RoutedEventArgs());
         if (selectedFolder is { } selected && IsProtected(selected.Path))
         {
-            if (Viewer.Visibility == Visibility.Visible) ClosePhoto(this, new RoutedEventArgs());
             ClearFolderSelection();
             if (publicFolders.Count > 0) SelectEntry(publicFolders[0]);
         }
+        else if (selectedFolder is { } publicSelection) ShowFolder(publicSelection);
+        RefreshTagChoices();
+        if (HasOrganizerSelection) RefreshOrganizerGallery();
         details.Clear();
         DetailsButton.IsEnabled = false;
         Status.Text = "Protected folders locked.";
@@ -131,6 +135,7 @@ public partial class MainWindow
             FolderTitle.Text = "Photo library";
             FolderTitle.ToolTip = null;
             tileIndexes.Clear();
+            galleryGroups.Clear();
             rows.Clear();
             UpdateCount();
             RefreshProtectionControls();
