@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Edit tags" Icon="Assets/MickCasa.ico" Width="460" Height="365" MinWidth="380" MinHeight="300"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Loaded="FocusTagInput"
-        Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}" FontFamily="Segoe UI" FontSize="14">
+        Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}" FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock x:Name="ItemName" TextTrimming="CharacterEllipsis" FontSize="17" FontWeight="SemiBold"

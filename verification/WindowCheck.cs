@@ -27,6 +27,8 @@ internal static class WindowCheck
                     if (Directory.Exists(data)) throw new IOException("Use a fresh fixture for a cold window check.");
                     string other = Directory.CreateDirectory(Path.Combine(fixture, "Secondary")).FullName;
                     Directory.CreateDirectory(Path.Combine(root, "Nested", "Deeper"));
+                    string branchLeaf = Directory.CreateDirectory(Path.Combine(root, "Branch", "Leaf")).FullName;
+                    File.Copy(Path.Combine(root, "Nested", "Oriented.jpg"), Path.Combine(branchLeaf, "Only.jpg"));
                     var catalog = new PhotoCatalog(data);
                     catalog.SaveSelection(root, root);
                     catalog.AddRoots([root, other]);
@@ -66,7 +68,7 @@ internal static class WindowCheck
         var grid = Named<ListBox>(window, "PhotoRows");
         var status = Named<TextBlock>(window, "Status");
         await WaitFor(() => scan.IsEnabled ? scan : null, "catalog initialization");
-        Require(selector.Items.Count == 2, "Both scan roots are present in the tree.");
+        Require(selector.Items.Count == (restore ? 1 : 0), "Only tracked roots with media appear in the tree.");
         if (restore)
         {
             var splitter = Named<GridSplitter>(window, "FolderPaneSplitter");
@@ -79,8 +81,8 @@ internal static class WindowCheck
             Require(Math.Abs(folderColumn.ActualWidth - originalWidth - 50) < 1, "The splitter resizes the folder pane.");
             var cachedTile = await WaitFor(() => ReadyTile(grid), "cached subfolder thumbnail");
             var caption = Descendants<TextBlock>(cachedTile).Single(text => text.Text == "Oriented.jpg");
-            Require(Equals(cachedTile.Background, window.FindResource("Surface")) &&
-                Equals(caption.Foreground, window.FindResource("Ink")), "Thumbnail caption uses light text on the dark tile.");
+            Require(Equals(cachedTile.Background, Brushes.Transparent) &&
+                Equals(caption.Foreground, window.FindResource("Muted")), "Thumbnail has a transparent background and muted caption.");
             var inspectSettings = window.Dispatcher.InvokeAsync(() =>
             {
                 var settings = window.OwnedWindows.OfType<SettingsWindow>().Single();
@@ -92,7 +94,7 @@ internal static class WindowCheck
                     tracked.SelectedIndex = 1;
                     Click(Named<Button>(settings, "RemoveButton"));
                     Require(tracked.Items.Count == 1, "Remove stages the selected folder for removal.");
-                    Require(Named<ComboBox>(settings, "ThumbnailSize").Items.Count == 3, "Thumbnail size is available in Settings.");
+                    Require(Named<ComboBox>(settings, "ThumbnailSize").Items.Count >= 3, "Thumbnail size is available in Settings.");
                     Require(Named<CheckBox>(settings, "CodeTraceToggle").IsChecked == CodeTrace.ReadSetting(
                         Environment.GetEnvironmentVariable("MICKCASA_DATA_DIR")!), "Settings shows the saved Code trace state.");
                     string fullBuild = Named<TextBox>(settings, "FullBuild").Text;
@@ -105,7 +107,7 @@ internal static class WindowCheck
             });
             Click(Named<Button>(window, "SettingsButton"));
             await inspectSettings;
-            Require(selector.Items.Count == 2, "Closing Settings without saving preserves the tracked folders.");
+            Require(selector.Items.Count == 1, "Closing Settings preserves the filtered folder tree.");
             var folders = Descendants<TextBlock>(selector).ToDictionary(text => text.Text);
             Require(Equals(folders["Photos"].Foreground, window.FindResource("Ink")),
                 "Unselected folder labels use light text.");
@@ -117,7 +119,9 @@ internal static class WindowCheck
             photoMenu.PlacementTarget = cachedTile;
             photoMenu.IsOpen = true;
             var actions = photoMenu.Items.OfType<MenuItem>().ToArray();
-            Require(actions.Select(item => item.Header).SequenceEqual(new[] { "Add to album…", "Edit tags…", "Move…", "Copy…", "Send…", "Open in File Explorer", "Delete…" }) &&
+            Require(actions.Select(item => item.Header).SequenceEqual(new[] { "Add to album…", "Edit tags…",
+                actions[2].Header, "Move…", "Copy…", "Send…", "Open in File Explorer", "Delete…" }) &&
+                actions[2].Header is "Add to favorites" or "Remove from favorites" && cachedTile.IsGallerySelected &&
                 actions.All(item => item.IsEnabled && Equals(item.Foreground, SystemColors.MenuTextBrush)),
                 "The photo context menu contains the organizer and file actions with readable labels.");
             var portrait = (Photo)cachedTile.DataContext;
@@ -134,18 +138,63 @@ internal static class WindowCheck
             Require(database.ReadAlbumPaths(album.Id).SequenceEqual(new[] { portrait.Path }), "Album membership persisted.");
             var rootRow = await WaitFor(() => selector.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem, "root folder");
             rootRow.IsExpanded = true;
-            var nestedRow = await WaitFor(() => rootRow.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem, "nested folder");
+            var nestedRow = await WaitFor(() => Descendants<TreeViewItem>(rootRow)
+                .FirstOrDefault(item => Equals(item.ToolTip, portrait.Folder)), "nested folder");
             nestedRow.IsSelected = true;
             cachedTile = await WaitFor(() => ReadyTile(grid), "nested photo after leaving album");
             Click(cachedTile);
+            var info = Named<Border>(window, "ViewerInfoPanel");
+            Require(!info.IsVisible, "The photo opens with the information panel collapsed.");
+            var more = Named<Button>(window, "MoreViewerButton");
+            Click(more);
+            Require(more.ContextMenu.IsOpen, "More opens the viewer action menu.");
+            var filmstripOption = more.ContextMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Show filmstrip"));
+            filmstripOption.IsChecked = true;
+            filmstripOption.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            more.ContextMenu.IsOpen = false;
+            var filmstrip = Named<ListBox>(window, "ViewerFilmstrip");
+            Require(filmstrip.IsVisible && filmstrip.Items.Count == 1 && filmstrip.SelectedIndex == 0,
+                "The optional filmstrip shows the current gallery and item.");
+            filmstripOption.IsChecked = false;
+            filmstripOption.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Click(Named<Button>(window, "ViewerInfoButton"));
+            Require(info.IsVisible, "Info opens the information panel.");
+            var infoSplitter = Named<GridSplitter>(window, "ViewerInfoSplitter");
+            window.UpdateLayout();
+            double originalInfoWidth = info.ActualWidth;
+            infoSplitter.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+            infoSplitter.RaiseEvent(new DragDeltaEventArgs(-48, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+            infoSplitter.RaiseEvent(new DragCompletedEventArgs(-48, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+            window.UpdateLayout();
+            Require(Math.Abs(info.ActualWidth - originalInfoWidth - 48) < 1, "The information panel can be resized.");
+            var fields = Named<ItemsControl>(window, "ViewerFileDetails");
+            await WaitFor(() => Descendants<TextBlock>(fields)
+                .Any(field => field.Text == "320 × 200") ? fields : null, "original photo dimensions");
+            Require(Descendants<TextBlock>(fields).Any(field => field.Text != $"{portrait.Length:N0} bytes" &&
+                Equals(field.ToolTip, $"{portrait.Length:N0} bytes")), "File size is shortened and the tooltip gives exact bytes.");
+            Require(Descendants<TextBlock>(fields).Any(field => field.Text == "File modified") &&
+                Descendants<TextBlock>(fields).Any(field => field.Text == "—"), "File modified is separate from missing capture metadata.");
+            var favoriteButton = Named<Button>(window, "FavoriteButton");
+            if (Equals(favoriteButton.Content, "☆")) Click(favoriteButton);
+            await WaitFor(() => Equals(favoriteButton.Content, "★") ? favoriteButton : null, "favorite saved");
             var editTags = EditFixtureTags(window);
-            var tagsButton = Descendants<Button>(window).Single(button => Equals(button.Content, "Edit tags…"));
-            Click(tagsButton);
+            var tagsAction = more.ContextMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Edit tags…"));
+            tagsAction.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await editTags;
             await WaitFor(() => database.ReadTags(portrait.Path).SequenceEqual(new[] { "Family", "Vacation" })
-                ? tagsButton : null, "tags saved and deduplicated");
+                ? info : null, "tags saved and deduplicated");
             var viewerAlbums = Named<TextBlock>(window, "ViewerAlbums");
             var viewerTags = Named<ItemsControl>(window, "ViewerTags");
+            var showAddTag = Named<Button>(window, "ShowAddViewerTag");
+            await WaitFor(() => showAddTag.IsEnabled ? showAddTag : null, "tag editor ready");
+            Click(showAddTag);
+            Named<TextBox>(window, "ViewerTagInput").Text = "Inline fixture tag";
+            Click(Named<Button>(window, "SaveViewerTag"));
+            var removeInline = await WaitFor(() => Descendants<Button>(viewerTags)
+                .FirstOrDefault(button => button.IsEnabled && Equals(button.Content, "×") && Equals(button.DataContext, "Inline fixture tag")),
+                "inline tag added");
+            Click(removeInline);
+            await WaitFor(() => !viewerTags.Items.Contains("Inline fixture tag") ? viewerTags : null, "inline tag removed");
             var vacationButton = await WaitFor(() => viewerAlbums.Text.Contains("Fixture album")
                 ? Descendants<Button>(viewerTags).FirstOrDefault(button => Equals(button.Content, "Vacation")) : null,
                 "album membership and tag buttons shown in viewer");
@@ -155,6 +204,23 @@ internal static class WindowCheck
             var taggedTile = await WaitFor(() => folderTitle.Text == "Vacation" ? ReadyTile(grid) : null,
                 "matching photo in tag gallery");
             Require(((Photo)taggedTile.DataContext).Path == portrait.Path, "Tag gallery shows the tagged photo.");
+            var library = Named<ListBox>(window, "LibraryList");
+            library.SelectedIndex = 2;
+            await WaitFor(() => folderTitle.Text == "Favorites" && ReadyTile(grid)?.DataContext is Photo item &&
+                item.Path == portrait.Path ? library : null, "favorite in Library");
+            var mode = Named<ComboBox>(window, "GalleryMode");
+            mode.SelectedIndex = 0;
+            var compactTile = await WaitFor(() => ReadyTile(grid), "compact thumbnail");
+            Require(Descendants<TextBlock>(compactTile).Single(text => text.Text == "Oriented.jpg").Visibility == Visibility.Collapsed,
+                "Compact mode hides filenames.");
+            var slider = Named<Slider>(window, "GallerySize");
+            double oldHeight = (double)window.FindResource("ThumbnailHeight");
+            double previousSize = slider.Value;
+            slider.Value = previousSize < 220 ? 244 : 136;
+            await WaitFor(() => Math.Abs((double)window.FindResource("ThumbnailHeight") - oldHeight) > 10 ? slider : null,
+                "slider resized thumbnails");
+            slider.Value = previousSize;
+            mode.SelectedIndex = 1;
             nestedRow.IsSelected = true;
             await ExerciseProtection(window, selector, folderTitle);
             await PrintDetails(window);
@@ -197,7 +263,8 @@ internal static class WindowCheck
         Require(scan.Content as string == "Cancel scan", "Still scanning while switching folders.");
         var branch = await WaitFor(() => selector.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem, "scan root");
         branch.IsExpanded = true;
-        var nested = await WaitFor(() => branch.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem,
+        var nested = await WaitFor(() => Descendants<TreeViewItem>(branch)
+                .FirstOrDefault(item => item.ToolTip is string path && Path.GetFileName(path) == "Nested"),
             "nested folder discovery");
         var rootMenu = await WaitFor(() => branch.ContextMenu, "root folder menu");
         var nestedMenu = await WaitFor(() => nested.ContextMenu, "nested folder menu");
@@ -212,8 +279,11 @@ internal static class WindowCheck
             "scan completion");
         await WaitFor(() => ReadyTile(grid), "nested thumbnail");
         nested.IsExpanded = true;
-        await WaitFor(() => nested.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem,
-            "grandchild folder beneath Nested");
+        Require(nested.Items.Count == 0 && selector.Items.Count == 1, "Empty subfolders and tracked roots stay hidden.");
+        var ancestor = await WaitFor(() => Descendants<TreeViewItem>(branch)
+            .FirstOrDefault(item => item.ToolTip is string path && Path.GetFileName(path) == "Branch"),
+            "ancestor without direct media");
+        Require(ancestor.Items.Count == 1, "An ancestor remains visible when its child contains media.");
         branch.IsSelected = true;
         branch.IsExpanded = false;
         grid.ScrollIntoView(grid.Items[grid.Items.Count - 2]);
@@ -230,6 +300,15 @@ internal static class WindowCheck
         nested.IsSelected = true;
         Require(status.Text.Contains("1 failed"), "Corrupt photo is visible in scan status.");
         Console.WriteLine(status.Text);
+        var leaf = await WaitFor(() =>
+        {
+            ancestor.IsExpanded = true;
+            return ancestor.ItemContainerGenerator.ContainerFromIndex(0) as TreeViewItem;
+        }, "media leaf");
+        File.Delete(Path.Combine((string)leaf.ToolTip, "Only.jpg"));
+        Click(scan);
+        await WaitFor(() => status.Text.StartsWith("Scan complete", StringComparison.Ordinal) &&
+            branch.Items.Count == 1 ? status : null, "empty branch removed after Rescan");
         await PrintDetails(window);
     }
 

@@ -9,6 +9,7 @@ namespace MickCasa.App;
 public partial class SettingsWindow : Window
 {
     private readonly ObservableCollection<string> paths;
+    private readonly string originalThumbnailSize;
 
     public SettingsWindow(IEnumerable<string> roots, string thumbnailSize, bool codeTrace)
     {
@@ -16,10 +17,13 @@ public partial class SettingsWindow : Window
         try
         {
             paths = new ObservableCollection<string>(roots);
+            originalThumbnailSize = thumbnailSize;
             InitializeComponent();
             FullBuild.Text = App.ReleaseIdentifier;
             TrackedFolders.ItemsSource = paths;
-            ThumbnailSize.SelectedIndex = thumbnailSize switch { "Small" => 0, "Large" => 2, _ => 1 };
+            int sizeIndex = thumbnailSize switch { "Small" => 0, "Medium" => 1, "Large" => 2, _ => 3 };
+            if (sizeIndex == 3) ThumbnailSize.Items.Add(new ComboBoxItem { Content = "Custom" });
+            ThumbnailSize.SelectedIndex = sizeIndex;
             CodeTraceToggle.IsChecked = codeTrace;
         }
         catch (Exception traceError)
@@ -52,7 +56,7 @@ public partial class SettingsWindow : Window
             using var trace = global::MickCasa.Catalog.CodeTrace.Enter("get_SelectedThumbnailSize");
             try
             {
-                return (string)((ComboBoxItem)ThumbnailSize.SelectedItem).Content;
+                return ThumbnailSize.SelectedIndex == 3 ? originalThumbnailSize : (string)((ComboBoxItem)ThumbnailSize.SelectedItem).Content;
             }
             catch (Exception traceError)
             {

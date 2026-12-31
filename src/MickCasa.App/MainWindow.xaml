@@ -4,9 +4,19 @@
         xmlns:local="clr-namespace:MickCasa.App"
         Title="MickCasa" Icon="Assets/MickCasa.ico" Width="1220" Height="820" MinWidth="920" MinHeight="550"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
-        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
+        FontFamily="Segoe UI Variable, Segoe UI" FontSize="14" UseLayoutRounding="True"
         Loaded="Initialize" Closing="OnClosing" PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
+        <Style x:Key="SidebarIcon" TargetType="Path">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Stroke" Value="{StaticResource Muted}"/>
+            <Setter Property="StrokeThickness" Value="1.25"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+        </Style>
         <HierarchicalDataTemplate x:Key="FolderTemplate" ItemsSource="{Binding Children}">
             <TextBlock Text="{Binding Label}" Padding="3,4" TextTrimming="CharacterEllipsis">
                 <TextBlock.Style>
@@ -68,68 +78,115 @@
                 <ColumnDefinition Width="*" MinWidth="340"/>
             </Grid.ColumnDefinitions>
             <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-                <DockPanel Margin="10,0,10,8">
-                    <StackPanel DockPanel.Dock="Top" Margin="10,18,10,14">
-                        <TextBlock Text="Folders" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="RootPath" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0"
-                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <ScrollViewer x:Name="OrganizerPane" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="10,10,10,10">
+                        <Expander IsExpanded="True" Foreground="{StaticResource Ink}"  Margin="0,4,0,12">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource SidebarIcon}" Data="M2,3 H14 V13 H2 Z M2,6 H14 M6,6 V13"/>
+                                    <TextBlock Text="Library" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <ListBox x:Name="LibraryList" SelectionChanged="SelectLibrary" AutomationProperties.Name="Library"
+                                     Background="Transparent" Foreground="{StaticResource Ink}" BorderThickness="0" Margin="16,3,0,2"/>
+                        </Expander>
+                        <Expander x:Name="FoldersSection" IsExpanded="True" Foreground="{StaticResource Ink}"  Margin="0,4,0,12">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource SidebarIcon}" Data="M2,5 H6 L7.5,6.5 H14 V12.5 H2 Z M2,5 V3.5 H6 L7.5,5 H12"/>
+                                    <TextBlock Text="Folders" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel Margin="12,3,0,2">
+                                <TextBlock x:Name="RootPath" Foreground="{StaticResource Muted}" FontSize="11"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <TreeView x:Name="FolderList" SelectedItemChanged="SelectFolder" MaxHeight="350"
+                                          ItemTemplate="{StaticResource FolderTemplate}" ItemContainerStyle="{StaticResource FolderItemStyle}"
+                                          AutomationProperties.Name="Folders" Background="Transparent" BorderThickness="0"
+                                          Foreground="{StaticResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander IsExpanded="True" Foreground="{StaticResource Ink}"  Margin="0,4,0,12">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource SidebarIcon}" Data="M4,5 H14 V13 H4 Z M2,11 V3 H12 M6,11 L8.5,8.5 L10,10 L11,9 L13,11"/>
+                                    <TextBlock Text="Albums" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel Margin="16,3,0,2">
+                                <Button x:Name="NewAlbumButton" Content="New album…" Click="CreateAlbum" HorizontalAlignment="Left"
+                                        Padding="8,4" IsEnabled="False"/>
+                                <ListBox x:Name="AlbumList" DisplayMemberPath="Name" SelectionChanged="SelectAlbum" MaxHeight="145"
+                                         Background="Transparent" Foreground="{StaticResource Ink}" BorderThickness="0"
+                                         AutomationProperties.Name="Albums" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander IsExpanded="True" Foreground="{StaticResource Ink}"  Margin="0,4,0,12">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource SidebarIcon}" Data="M2,3 H8 L14,9 L9,14 L2,7 Z M5,5 H5.5"/>
+                                    <TextBlock Text="Tags" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <ListBox x:Name="TagList" SelectionChanged="SelectTag" MaxHeight="145" Margin="16,3,0,2"
+                                     Background="Transparent" Foreground="{StaticResource Ink}" BorderThickness="0"
+                                     AutomationProperties.Name="Tags" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        </Expander>
+                        <Expander x:Name="ProtectedSection" IsExpanded="False" Foreground="{StaticResource Ink}"  Margin="0,4,0,12">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource SidebarIcon}" Data="M3.5,7 H12.5 V13 H3.5 Z M5,7 V5 A3,3 0 0 1 11,5 V7 M8,9 V11"/>
+                                    <TextBlock Text="Protected folders" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <StackPanel Margin="16,3,0,2">
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button x:Name="ProtectionLockButton" Content="Unlock…" Click="ToggleProtectionLock" IsEnabled="False" Padding="8,5"/>
+                                    <Button x:Name="ProtectFolderButton" Content="Protect selected…" Click="ManageSelectedProtection"
+                                            IsEnabled="False" Margin="4,0,0,0" Padding="8,5"/>
+                                </WrapPanel>
+                                <TreeView x:Name="ProtectedFolderList" SelectedItemChanged="SelectFolder" Visibility="Collapsed"
+                                          MaxHeight="180" AutomationProperties.Name="Protected folders"
+                                          ItemTemplate="{StaticResource FolderTemplate}" ItemContainerStyle="{StaticResource FolderItemStyle}"
+                                          Background="Transparent" BorderThickness="0" Foreground="{StaticResource Ink}"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                            </StackPanel>
+                        </Expander>
                     </StackPanel>
-                    <DockPanel x:Name="OrganizerPane" DockPanel.Dock="Bottom" Margin="0,10,0,4">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
-                            <Button x:Name="NewAlbumButton" DockPanel.Dock="Right" Content="New album…" Click="CreateAlbum"
-                                    Padding="8,4" IsEnabled="False"/>
-                            <TextBlock Text="Albums" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </DockPanel>
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                        <ListBox x:Name="AlbumList" DisplayMemberPath="Name" SelectionChanged="SelectAlbum" MaxHeight="112"
-                                 Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" BorderThickness="0"
-                                 AutomationProperties.Name="Albums" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                        <TextBlock Grid.Row="1" Text="Tags" FontSize="16" FontWeight="SemiBold" Margin="10,7,0,4"/>
-                        <ListBox x:Name="TagList" Grid.Row="2" SelectionChanged="SelectTag" MaxHeight="112"
-                                 Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" BorderThickness="0"
-                                 AutomationProperties.Name="Tags" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                        </Grid>
-                    </DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,4">
-                        <TextBlock Text="Protected folders" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,6"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <Button x:Name="ProtectionLockButton" Content="Unlock…" Click="ToggleProtectionLock" IsEnabled="False" Padding="8,5"/>
-                            <Button x:Name="ProtectFolderButton" Content="Protect selected…" Click="ManageSelectedProtection"
-                                    IsEnabled="False" Margin="6,0,0,0" Padding="8,5"/>
-                        </StackPanel>
-                        <TreeView x:Name="ProtectedFolderList" SelectedItemChanged="SelectFolder" Visibility="Collapsed"
-                                  MaxHeight="200" AutomationProperties.Name="Protected folders"
-                                  ItemTemplate="{StaticResource FolderTemplate}" ItemContainerStyle="{StaticResource FolderItemStyle}"
-                                  Background="Transparent" BorderThickness="0" Foreground="{StaticResource Ink}"
-                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                    </StackPanel>
-                    <TreeView x:Name="FolderList" SelectedItemChanged="SelectFolder"
-                              ItemTemplate="{StaticResource FolderTemplate}" ItemContainerStyle="{StaticResource FolderItemStyle}"
-                             AutomationProperties.Name="Folders" Background="Transparent" BorderThickness="0"
-                             Foreground="{StaticResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
-                </DockPanel>
+                </ScrollViewer>
             </Border>
             <GridSplitter x:Name="FolderPaneSplitter" Grid.Column="1" HorizontalAlignment="Stretch"
                           Background="{StaticResource Line}" ResizeDirection="Columns"
                           ResizeBehavior="PreviousAndNext" ShowsPreview="True"
                           AutomationProperties.Name="Resize folder pane" ToolTip="Drag to resize the folder pane"/>
             <DockPanel Grid.Column="2" Margin="16,0,16,12">
-                <StackPanel DockPanel.Dock="Top" Margin="4,18,8,14">
-                    <TextBlock x:Name="FolderTitle" Text="Photo library" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="PhotoCount" Margin="0,3,0,0" Foreground="{StaticResource Muted}"/>
-                </StackPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="4,18,8,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <ComboBox x:Name="GalleryMode" Width="94" SelectedIndex="1" SelectionChanged="GalleryModeChanged"
+                                  AutomationProperties.Name="Gallery mode" VerticalContentAlignment="Center">
+                            <ComboBoxItem Content="Compact"/>
+                            <ComboBoxItem Content="Detailed"/>
+                        </ComboBox>
+                        <CheckBox x:Name="GalleryDates" Content="Dates" Margin="8,0,0,0" VerticalAlignment="Center"
+                                  Foreground="{StaticResource Ink}" ToolTip="Show file modification dates in Detailed mode"
+                                  Checked="GalleryModeChanged" Unchecked="GalleryModeChanged"/>
+                        <Slider x:Name="GallerySize" Width="105" Margin="12,0,0,0" VerticalAlignment="Center"
+                                Minimum="88" Maximum="260" Value="185" SmallChange="4" LargeChange="24"
+                                AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="0" ValueChanged="GallerySizeChanged"
+                                AutomationProperties.Name="Thumbnail size"/>
+                    </StackPanel>
+                    <StackPanel>
+                    <TextBlock x:Name="FolderTitle" Text="Photo library" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="PhotoCount" Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource Muted}"/>
+                    </StackPanel>
+                </DockPanel>
                 <Grid>
                     <ListBox x:Name="PhotoRows" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                              VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0.5"
-                             AutomationProperties.Name="Photos">
+                             AutomationProperties.Name="Photos" SizeChanged="GalleryWidthChanged">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Focusable" Value="False"/>
@@ -146,7 +203,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid>
-                                    <TextBlock x:Name="GroupHeading" Text="{Binding Heading}" Margin="4,14,6,5"
+                                    <TextBlock x:Name="GroupHeading" Text="{Binding Heading}" Margin="4,12,4,4"
                                                Foreground="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" ToolTip="{Binding Heading}"/>
                                     <ItemsControl x:Name="TileRow" ItemsSource="{Binding Tiles}">
@@ -155,7 +212,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <local:PhotoTile Margin="4,4,6,6" Click="OpenPhoto"/>
+                                                <local:PhotoTile Click="OpenPhoto"/>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -177,58 +234,151 @@
                 </Grid>
             </DockPanel>
             <Border x:Name="Viewer" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{StaticResource Canvas}">
-                <DockPanel Margin="24,16">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <Button x:Name="BackButton" DockPanel.Dock="Left" Content="‹  Back to photos" Click="ClosePhoto" Margin="0,0,16,0"/>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0">
-                            <Button x:Name="RotateButton" Content="Rotate right" Click="RotateViewerItem" Margin="0,0,8,0"
-                                    ToolTip="Rotate 90 degrees clockwise in MickCasa"/>
-                            <Button Content="Add to album…" Click="AddViewerItemToAlbum" Margin="0,0,8,0"/>
-                            <Button Content="Edit tags…" Click="EditViewerItemTags" Margin="0,0,8,0"/>
-                            <Button x:Name="PreviousPhotoButton" Content="‹  Previous" Click="PreviousPhoto" ToolTip="Previous photo (Left Arrow)"/>
-                            <Button x:Name="NextPhotoButton" Content="Next  ›" Click="NextPhoto" ToolTip="Next photo (Right Arrow)" Margin="8,0,0,0"/>
+                <DockPanel Margin="16">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button x:Name="BackButton" DockPanel.Dock="Left" Content="←" Click="ClosePhoto" Margin="0,0,12,0"
+                                ToolTip="Back to gallery (Esc)" AutomationProperties.Name="Back to gallery"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                            <Button x:Name="RotateButton" Content="Rotate" Click="RotateViewerItem" Margin="0,0,4,0"
+                                    ToolTip="Rotate 90 degrees clockwise"/>
+                            <Button x:Name="FavoriteButton" Content="☆" Click="ToggleViewerFavorite" Margin="0,0,4,0"/>
+                            <Button x:Name="ViewerInfoButton" Content="Info" Click="ToggleViewerInfo" Margin="0,0,4,0"/>
+                            <Button x:Name="MoreViewerButton" Content="More" Click="OpenViewerMenu" AutomationProperties.Name="More viewer actions">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem x:Name="ViewerAddAlbum" Header="Add to album…" Click="AddViewerItemToAlbum"/>
+                                        <MenuItem x:Name="ViewerEditTags" Header="Edit tags…" Click="EditViewerItemTags"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="FilmstripOption" Header="Show filmstrip" IsCheckable="True" Click="ToggleFilmstrip"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
                         </StackPanel>
                         <TextBlock x:Name="ViewerTitle" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                     <TextBlock x:Name="ViewerStatus" DockPanel.Dock="Bottom" Foreground="{StaticResource Muted}"
-                               TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="100" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
-                        <StackPanel>
-                            <TextBlock x:Name="ViewerAlbums" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                            <DockPanel Margin="0,4,0,0">
-                                <TextBlock DockPanel.Dock="Left" Text="Tags" Foreground="{StaticResource Muted}" Margin="0,4,10,0"/>
-                                <TextBlock x:Name="ViewerNoTags" DockPanel.Dock="Left" Text="None" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
-                                <ItemsControl x:Name="ViewerTags">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Content="{Binding}" Click="BrowseViewerTag" Padding="9,3" Margin="0,0,5,4"
-                                                    ToolTip="Browse items with this tag"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </DockPanel>
-                        </StackPanel>
-                    </ScrollViewer>
+                               TextWrapping="Wrap" FontSize="13">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Margin" Value="0,8,0,0"/>
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ListBox x:Name="ViewerFilmstrip" DockPanel.Dock="Bottom" Height="88" Margin="0,8,0,0"
+                             Background="Transparent" BorderThickness="0" Visibility="Collapsed"
+                             ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             AutomationProperties.Name="Filmstrip">
+                        <ListBox.Resources>
+                            <Visibility x:Key="ThumbnailCaptionVisibility">Collapsed</Visibility>
+                            <Visibility x:Key="ThumbnailDateVisibility">Collapsed</Visibility>
+                        </ListBox.Resources>
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <local:PhotoTile Width="96" Height="64" Margin="2" Click="OpenFilmstripItem"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                     <DockPanel x:Name="VideoControls" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,8,0,0">
                         <Button DockPanel.Dock="Left" x:Name="PlayVideoButton" Content="Pause" Click="ToggleVideoPlayback"/>
                         <Button DockPanel.Dock="Left" x:Name="RestartVideoButton" Content="Restart" Click="RestartVideo" Margin="8,0,0,0"/>
                         <TextBlock DockPanel.Dock="Right" x:Name="VideoTime" VerticalAlignment="Center"
                                    Foreground="{StaticResource Muted}" Margin="4,0,0,0"/>
                         <Slider x:Name="VideoSeekBar" AutomationProperties.Name="Video position"
-                                VerticalAlignment="Center" Margin="14,0,10,0" IsEnabled="False"
+                                VerticalAlignment="Center" Margin="12,0,8,0" IsEnabled="False"
                                 IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10"
                                 ValueChanged="VideoSeekChanged" Thumb.DragStarted="BeginVideoSeek"
                                 Thumb.DragCompleted="EndVideoSeek"/>
                     </DockPanel>
-                    <Border Background="{StaticResource MediaBackdrop}" CornerRadius="6">
-                        <Grid x:Name="ViewerContent">
-                            <Image x:Name="LargePhoto" Stretch="Uniform"/>
-                        </Grid>
-                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="300"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition x:Name="ViewerInfoColumn" Width="0" MaxWidth="560"/>
+                        </Grid.ColumnDefinitions>
+                        <GridSplitter x:Name="ViewerInfoSplitter" Grid.Column="1" Width="6" Margin="2,0"
+                                      HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                                      ShowsPreview="True" Visibility="Collapsed" Background="{StaticResource Line}"
+                                      ToolTip="Drag to resize information panel" AutomationProperties.Name="Resize information panel"/>
+                        <Border x:Name="ViewerInfoPanel" Grid.Column="2" Padding="16"
+                                Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                CornerRadius="6" Visibility="Collapsed">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="×" Click="ToggleViewerInfo" Padding="8,4"
+                                            AutomationProperties.Name="Close information panel"/>
+                                    <TextBlock Text="Information" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                        <ItemsControl x:Name="ViewerFileDetails">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,0,8">
+                                                        <TextBlock Text="{Binding Key}" Foreground="{StaticResource Muted}" FontSize="12"/>
+                                                        <TextBlock Text="{Binding Value}" ToolTip="{Binding Tooltip}" TextWrapping="Wrap" FontSize="13"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="Albums" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                                        <TextBlock x:Name="ViewerAlbums" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="13"/>
+                                        <Button Content="Add to album…" Click="AddViewerItemToAlbum" HorizontalAlignment="Left" Margin="0,4,0,8" Padding="8,4"/>
+                                        <TextBlock Text="Tags" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                                        <TextBlock x:Name="ViewerNoTags" Text="None" Foreground="{StaticResource Muted}" FontSize="13"/>
+                                        <ItemsControl x:Name="ViewerTags">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{StaticResource Surface}" CornerRadius="6" Margin="0,0,4,4">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="{Binding}" Click="BrowseViewerTag" Padding="8,4"
+                                                                    ToolTip="Browse items with this tag"/>
+                                                            <Button Content="×" Click="RemoveViewerTag" Padding="6,4"
+                                                                    AutomationProperties.Name="{Binding StringFormat='Remove tag {0}'}"
+                                                                    ToolTip="Remove this tag"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Button x:Name="ShowAddViewerTag" Content="+ Add tag" Click="StartViewerTag" HorizontalAlignment="Left"
+                                                Margin="0,4,0,0" Padding="8,4"/>
+                                        <DockPanel x:Name="ViewerTagEditor" Visibility="Collapsed" Margin="0,4,0,0">
+                                            <Button x:Name="SaveViewerTag" DockPanel.Dock="Right" Content="Add" Click="AddViewerTag" Padding="8,4" Margin="4,0,0,0"/>
+                                            <TextBox x:Name="ViewerTagInput" AutomationProperties.Name="New tag" VerticalContentAlignment="Center"
+                                                     PreviewKeyDown="OnViewerTagInputKeyDown"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                        <Border Background="{StaticResource MediaBackdrop}" CornerRadius="6" ClipToBounds="True">
+                            <Grid>
+                                <Grid x:Name="ViewerContent">
+                                    <Image x:Name="LargePhoto" Stretch="Uniform"/>
+                                </Grid>
+                                <Button x:Name="PreviousPhotoButton" Content="‹" Click="PreviousPhoto" FontSize="28" Padding="8,0"
+                                        Background="#CC171E30" BorderBrush="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="8,0,0,0" ToolTip="Previous item (Left Arrow)" AutomationProperties.Name="Previous item"/>
+                                <Button x:Name="NextPhotoButton" Content="›" Click="NextPhoto" FontSize="28" Padding="8,0"
+                                        Background="#CC171E30" BorderBrush="Transparent" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Margin="0,0,8,0" ToolTip="Next item (Right Arrow)" AutomationProperties.Name="Next item"/>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>

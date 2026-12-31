@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         public FolderEntry? Parent { get; } = parent;
         public ObservableCollection<FolderEntry> Children { get; } = [];
         public Dictionary<string, Photo> Photos { get; } = new(PathComparer);
+        public bool IsInFolderTree { get; set; }
 
         public bool IsExpanded
         {
@@ -219,10 +220,11 @@ public partial class MainWindow : Window
             Title = release.Length == 2
                 ? $"MickCasa {release[0]} · Build {release[1].Split('.', 2)[0]}"
                 : $"MickCasa {release[0]}";
-            ApplyThumbnailSize(ReadThumbnailSize());
+            InitializeGallery();
             FolderList.ItemsSource = publicFolders;
             PhotoRows.ItemsSource = rows;
             AlbumList.ItemsSource = albums;
+            LibraryList.ItemsSource = libraryViews;
             inputProbe.Interval = TimeSpan.FromMilliseconds(50);
             inputProbe.Tick += (_, _) =>
             {
@@ -332,34 +334,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyThumbnailSize(string size)
-    {
-        using var trace = global::MickCasa.Catalog.CodeTrace.Enter("ApplyThumbnailSize");
-        try
-        {
-            (string label, int newColumns, double height) = size switch
-            {
-                "Small" => ("Small", 6, 115),
-                "Large" => ("Large", 3, 220),
-                _ => ("Medium", 4, 155)
-            };
-
-            thumbnailSize = label;
-
-            if (columns == newColumns) return;
-            columns = newColumns;
-            Resources["ThumbnailColumns"] = columns;
-            Resources["ThumbnailHeight"] = height;
-            if (selectedFolder is { } folder) ShowFolder(folder);
-            else if (HasOrganizerSelection) RefreshOrganizerGallery();
-        }
-        catch (Exception traceError)
-        {
-            trace?.Fail(traceError);
-            throw;
-        }
-    }
-
     private async void Initialize(object sender, RoutedEventArgs e)
     {
         using var trace = global::MickCasa.Catalog.CodeTrace.Enter("Initialize");
@@ -378,13 +352,14 @@ public partial class MainWindow : Window
                         database.PreparePortable(portableDirectory!, portablePhotos);
                     return (Catalog: database, Protection: FolderProtection.Load(CatalogDirectory, portableDirectory),
                         FirstPortableScan: firstPortableScan, Selection: database.ReadSelection(), Albums: database.ReadAlbums(),
-                        Rotations: database.ReadRotations(), Tags: database.ReadTagIndex(),
+                        Rotations: database.ReadRotations(), Tags: database.ReadTagIndex(), Favorites: database.ReadFavorites(),
                         Roots: database.ReadRoots().Select(path => (Path: path, Snapshot: database.Read(path))).ToArray());
                 });
                 if (closing) return;
                 catalog = loaded.Catalog;
                 rotations = loaded.Rotations;
                 tagIndex = loaded.Tags;
+                favorites.UnionWith(loaded.Favorites);
                 foreach (var album in loaded.Albums) albums.Add(album);
                 NewAlbumButton.IsEnabled = true;
                 protection = loaded.Protection;
@@ -397,7 +372,7 @@ public partial class MainWindow : Window
                     if (root is not null && folderEntries.TryGetValue(root, out var entries))
                     {
                         var saved = entries.GetValueOrDefault(folder ?? root, entries[root]);
-                        if (CanView(saved)) preferred = saved;
+                        if (saved.IsInFolderTree && CanView(saved)) preferred = saved;
                     }
                     if (preferred is not null) SelectEntry(preferred);
                     else UpdateCount();
@@ -427,7 +402,9 @@ public partial class MainWindow : Window
             foreach (string folder in snapshot.Folders) AddFolder(path, folder);
             foreach (Photo photo in snapshot.Photos)
             {
-                AddFolder(path, photo.Folder).Photos[photo.Path] = photo;
+                var entry = AddFolder(path, photo.Folder);
+                entry.Photos[photo.Path] = photo;
+                RevealMediaFolder(entry);
                 if (photo.Error is not null && !IsProtected(photo.Folder)) AddDetail($"{photo.Path}: {photo.Error}");
             }
         }
@@ -489,7 +466,7 @@ public partial class MainWindow : Window
                 foreach (string path in removed)
                 {
                     foreach (var entry in folderEntries[path].Values)
-                        DisplaySiblings(entry).Remove(entry);
+                        HideFolder(entry);
                     folders.Remove(folderEntries[path][path]);
                     folderEntries.Remove(path);
                 }
@@ -507,7 +484,7 @@ public partial class MainWindow : Window
                 }
                 else if (selectNewFolder || selectedFolder is null || !folderEntries.ContainsKey(selectedFolder.Root))
                 {
-                    var preferred = added.Select(path => folderEntries[path][path]).FirstOrDefault(CanView)
+                    var preferred = added.Select(path => folderEntries[path][path]).FirstOrDefault(entry => entry.IsInFolderTree && CanView(entry))
                         ?? publicFolders.FirstOrDefault();
                     if (preferred is null) ClearFolderSelection();
                     else { SelectEntry(preferred); SaveSelection(); }
@@ -590,7 +567,7 @@ public partial class MainWindow : Window
         using var trace = global::MickCasa.Catalog.CodeTrace.Enter("SelectEntry");
         try
         {
-            if (!CanView(selected)) return;
+            if (!selected.IsInFolderTree || !CanView(selected)) return;
             changingFolders = true;
             ExpandFolderAncestors(selected);
             if (selectedFolder is { } previous && !ReferenceEquals(previous, selected)) previous.IsSelected = false;
@@ -650,13 +627,38 @@ public partial class MainWindow : Window
             var entry = new FolderEntry(root, path, parent);
             entries.Add(path, entry);
             if (parent is null) InsertFolder(folders, entry);
-            InsertFolder(DisplaySiblings(entry), entry);
             return entry;
         }
         catch (Exception traceError)
         {
             trace?.Fail(traceError);
             throw;
+        }
+    }
+
+    private void RevealMediaFolder(FolderEntry folder)
+    {
+        if (folder.IsInFolderTree) return;
+        if (folder.Parent is { } parent && IsProtected(parent.Path) == IsProtected(folder.Path))
+            RevealMediaFolder(parent);
+        InsertFolder(DisplaySiblings(folder), folder);
+        folder.IsInFolderTree = true;
+    }
+
+    private void HideFolder(FolderEntry folder)
+    {
+        if (!folder.IsInFolderTree) return;
+        DisplaySiblings(folder).Remove(folder);
+        folder.IsInFolderTree = false;
+    }
+
+    private void PruneEmptyBranch(FolderEntry folder)
+    {
+        for (FolderEntry? entry = folder; entry is { IsInFolderTree: true, Photos.Count: 0, Children.Count: 0 };)
+        {
+            HideFolder(entry);
+            if (entry.Parent is not { } parent || IsProtected(parent.Path) != IsProtected(entry.Path)) break;
+            entry = parent;
         }
     }
 
@@ -698,6 +700,7 @@ public partial class MainWindow : Window
             selectedFolder = folder;
             AlbumList.SelectedItem = null;
             TagList.SelectedItem = null;
+            LibraryList.SelectedItem = null;
             RefreshProtectionControls();
             RootPath.Text = folder.Path;
             FolderTitle.Text = folder.Label;
@@ -729,6 +732,8 @@ public partial class MainWindow : Window
     {
         var ancestors = new Stack<FolderEntry>();
         bool isProtected = IsProtected(folder.Path);
+        if (isProtected) ProtectedSection.IsExpanded = true;
+        else FoldersSection.IsExpanded = true;
         for (var parent = folder.Parent; parent is not null && IsProtected(parent.Path) == isProtected; parent = parent.Parent)
             ancestors.Push(parent);
         while (ancestors.TryPop(out var parent)) parent.IsExpanded = true;
@@ -743,9 +748,9 @@ public partial class MainWindow : Window
             {
                 if (!galleryGroups.TryGetValue(photo.Folder, out var group))
                 {
-                    string heading = selectedFolder is not { } selected ? photo.Folder
+                    string? heading = selectedFolder is not { } selected ? photo.Folder
                         : PathComparer.Equals(photo.Folder, selected.Path)
-                            ? selected.Label : Path.GetRelativePath(selected.Path, photo.Folder);
+                            ? null : Path.GetRelativePath(selected.Path, photo.Folder);
                     group = new GalleryGroup(new GalleryRow(heading, null));
                     galleryGroups.Add(photo.Folder, group);
                     int next = galleryGroups.IndexOfKey(photo.Folder) + 1;
@@ -782,7 +787,9 @@ public partial class MainWindow : Window
             PhotoCount.Text = selectedFolder is null && !HasOrganizerSelection ? "" : count == 1 ? "1 item" : $"{count:N0} items";
             EmptyMessage.Text = AlbumList.SelectedItem is Album ? "No available items in this album."
                 : TagList.SelectedItem is string ? "No available items with this tag."
-                : selectedFolder is null ? (protectedFolders.Count > 0 ? "Unlock protected folders to view their contents." : "Add folders to begin.")
+                : LibraryList.SelectedItem is LibraryView ? "No items in this view."
+                : selectedFolder is null ? (protectedFolders.Count > 0 && !protectedUnlocked ? "Unlock protected folders to view their contents."
+                    : folders.Count == 0 ? "Add folders to begin." : scanning is null ? "No indexed photos or videos in tracked folders." : "Looking for photos and videos…")
                 : scanning is null ? "No indexed photos or videos in this folder." : "Looking for photos and videos…";
             EmptyMessage.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -895,6 +902,7 @@ public partial class MainWindow : Window
                         foreach (var taggedPaths in tagIndex.Values)
                             if (taggedPaths.Remove(photo.Path)) taggedPaths.Add(destination);
                         if (rotations.Remove(photo.Path, out int degrees)) rotations.TryAdd(destination, degrees);
+                        if (favorites.Remove(photo.Path)) favorites.Add(destination);
                     }
                     catch (Microsoft.Data.Sqlite.SqliteException error)
                     {
@@ -1051,7 +1059,13 @@ public partial class MainWindow : Window
             {
                 var folder = AddFolder(root, photo.Folder);
                 folder.Photos[photo.Path] = photo;
+                RevealMediaFolder(folder);
                 if (IsInGallery(folder) || IsInOrganizerGallery(photo)) SetTile(photo);
+            }
+            if (selectedFolder is null && !HasOrganizerSelection && publicFolders.FirstOrDefault() is { } first)
+            {
+                SelectEntry(first);
+                SaveSelection();
             }
             foreach (string warning in update.Warnings)
                 if (protection?.Paths.Any(path => warning.Contains(path, StringComparison.OrdinalIgnoreCase)) != true)
@@ -1077,33 +1091,38 @@ public partial class MainWindow : Window
             var entries = folderEntries[root];
             var selected = selectedFolder;
             bool selectedHere = PathComparer.Equals(selected?.Root, root);
-            while (selectedHere && selected?.Parent is { } parent && !remainingFolders.Contains(selected.Path))
-                selected = parent;
-
             changingFolders = true;
+            var changed = new List<FolderEntry>();
             foreach (var (path, entry) in entries.ToArray())
             {
                 if (!remainingFolders.Contains(path))
                 {
-                    DisplaySiblings(entry).Remove(entry);
+                    HideFolder(entry);
+                    if (entry.Parent is { } parent) changed.Add(parent);
                     entries.Remove(path);
                     continue;
                 }
                 foreach (string missing in entry.Photos.Keys.Where(path => !remainingPhotos.Contains(path)).ToArray())
+                {
                     entry.Photos.Remove(missing);
+                    if (entry.Photos.Count == 0) changed.Add(entry);
+                }
             }
+            foreach (var entry in changed) PruneEmptyBranch(entry);
             changingFolders = false;
 
             RefreshTagChoices();
             if (HasOrganizerSelection) RefreshOrganizerGallery();
-            if (selectedHere && selected is not null)
+            if (selectedHere)
             {
+                while (selected is { IsInFolderTree: false }) selected = selected.Parent;
+                selected = selected is not null && CanView(selected) ? selected : publicFolders.FirstOrDefault();
                 if (!ReferenceEquals(selected, selectedFolder))
                 {
-                    SelectEntry(selected);
-                    SaveSelection();
+                    if (selected is null) ClearFolderSelection();
+                    else { SelectEntry(selected); SaveSelection(); }
                 }
-                else if (tileIndexes.Keys.Any(path => !remainingPhotos.Contains(path)))
+                else if (selected is not null && tileIndexes.Keys.Any(path => !remainingPhotos.Contains(path)))
                     ShowFolder(selected);
             }
         }
@@ -1154,6 +1173,7 @@ public partial class MainWindow : Window
         {
             if (sender is not Button { DataContext: Photo photo } tile ||
                 (!protectedUnlocked && IsProtected(photo.Folder))) return;
+            if (tile is PhotoTile photoTile) SelectGalleryTile(photoTile, photo);
             viewerPhotos = rows.Where(row => row.Tiles is not null).SelectMany(row => row.Tiles!).OfType<Photo>().ToArray();
             viewerIndex = Array.FindIndex(viewerPhotos, item => PathComparer.Equals(item.Path, photo.Path));
             if (viewerIndex < 0) return;
@@ -1234,13 +1254,17 @@ public partial class MainWindow : Window
             PreviousPhotoButton.IsEnabled = viewerIndex > 0;
             NextPhotoButton.IsEnabled = viewerIndex < viewerPhotos.Length - 1;
             ViewerTitle.Text = photo.Name;
+            UpdateFavoriteButton(photo);
             ViewerTitle.ToolTip = photo.Path;
+            SyncFilmstrip();
             ViewerAlbums.Text = "";
             ViewerTags.ItemsSource = null;
             ViewerNoTags.Visibility = Visibility.Collapsed;
+            ResetViewerTagEditor();
             _ = RefreshViewerOrganizer(photo.Path);
             LargePhoto.Source = null;
             LargePhoto.LayoutTransform = RotationTransform(ManualRotation(photo.Path));
+            _ = RefreshViewerFileDetails(photo);
             if (photo.IsVideo)
             {
                 OpenVideo(photo.Path);
@@ -1258,7 +1282,7 @@ public partial class MainWindow : Window
                     var image = await Task.Run(() => PhotoImaging.Decode(photo.Path, 2400), source.Token);
                     if (source.IsCancellationRequested) return;
                     LargePhoto.Source = image;
-                    ViewerStatus.Text = photo.Path;
+                    ViewerStatus.Text = "";
                 }
                 finally { previewSlot.Release(); }
             }
@@ -1286,6 +1310,16 @@ public partial class MainWindow : Window
         try
         {
             if (Viewer.Visibility != Visibility.Visible) return;
+            if (ViewerTagInput.IsKeyboardFocusWithin)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    ResetViewerTagEditor();
+                    ShowAddViewerTag.Focus();
+                }
+                return;
+            }
             switch (e.Key)
             {
                 case Key.Escape:
@@ -1315,6 +1349,7 @@ public partial class MainWindow : Window
             preview?.Cancel();
             CloseVideo();
             viewerPhotos = [];
+            ViewerFilmstrip.ItemsSource = null;
             Viewer.Visibility = Visibility.Collapsed;
             LargePhoto.Source = null;
             PhotoRows.IsEnabled = true;
@@ -1395,6 +1430,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             if (closing) return;
             closing = true;
+            ApplyPendingGalleryLayout();
             UpdateScanControls();
             preview?.Cancel();
             CloseVideo();

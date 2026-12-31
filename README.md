@@ -1,16 +1,24 @@
 # MickCasa
 
-MickCasa is a Windows desktop photo and video browser for collections on your PC or an external drive. It indexes JPG, JPEG, and PNG photos and stores their thumbnails in a local SQLite catalog. You can prepare a portable drive in advance so family members can browse the photos without installing the app or running the first scan themselves.
+MickCasa 1.1 is a local-first Windows browser for photos and videos on your PC or a writable external drive. It indexes JPG, JPEG, PNG, MP4, M4V, MOV, AVI, and WMV in tracked folders and stores previews in a local SQLite catalog.
 
-Use **Rescan** to find MP4, M4V, MOV, AVI, and WMV files in tracked folders and generate thumbnails for existing videos. Videos have a play badge, and MickCasa caches the preview frames Windows can extract. Click a video to play it in the viewer, where you can pause, restart, or use the seek bar to jump to a different position. Playback and preview availability depend on Windows media support.
+## Browse and organize
 
-Select a folder in the left pane to browse its photos and videos and those in its subfolders. Each folder with media has its own heading. Opening an item expands its path in the folder tree and keeps the gallery on the folder you selected.
+- **Folders.** Use **Add folders…** to start scanning. Selecting a folder shows media from that folder and its descendants, grouped by folder. The tree shows only branches with indexed media. Empty tracked roots remain in **Settings**. Use **Rescan** to pick up changes.
+- **Gallery.** Drag the sidebar divider to adjust its width. Collapse or expand Library, Folders, Albums, Tags, and Protected folders independently. Use the thumbnail-size slider, **Compact** for a denser gallery without filenames, or **Detailed** for filenames and optional file modification dates.
+- **Library.** Browse **All photos and videos**, **Recent** for items modified in the last 30 days, or **Favorites**. Use the viewer star or a tile’s right-click menu to mark or unmark a favorite.
+- **Albums and tags.** Create albums in the sidebar or while adding an item. Use **Add to album…** or **Edit tags…** from a tile’s right-click menu or the viewer’s **More** menu. In **Info**, use **+ Add tag** and **×** to save changes directly. Click a tag in Info or in the sidebar to browse matching items.
+- **File actions.** Use a tile’s right-click menu to move, copy, send, find, or delete a file. Send opens your compatible default mail client. Right-click a folder to open it in File Explorer.
 
-MickCasa honors JPEG EXIF orientation. For MP4, M4V, and MOV playback, it checks the video track’s display matrix for quarter turns when the player still reports the original aspect ratio. Use **Rotate right** in the viewer when a photo or video needs an adjustment. Each click adds 90 degrees to the displayed orientation and saves the adjustment in the catalog.
+## View photos and videos
 
-Use **New album…** in the left pane to create an album, then select its name to browse it. Choose **Add to album…** from a tile’s right-click menu or from the viewer to add an item. You can also enter a new album name in that dialog. Use **Edit tags…** in either place to open the Add/Remove dialog for photos and videos. Albums and tags live in MickCasa’s catalog and refer to the original file paths. Moves through MickCasa carry the metadata to the destination. Moves outside MickCasa require adding the item at its new path.
+Click a thumbnail to open the viewer and expand the item’s path in the folder tree. Use the edge arrows or the Left and Right keys to navigate, and Esc to return to the gallery. **More** also toggles a thumbnail filmstrip.
 
-The viewer lists the albums and tags for the current photo or video. Click a tag in the viewer or under **Tags** in the left pane to browse matching items grouped by folder. Drag the divider to resize the left pane.
+Open **Info** for filename, date taken, dimensions, file size, camera, folder, albums, and tags. Drag the Info divider to resize the panel. File sizes use readable units with exact bytes in a tooltip. Missing metadata displays **—**, and **File modified** is shown separately from **Date taken**.
+
+MickCasa applies JPEG EXIF orientation to photos. For MP4, M4V, and MOV playback, it checks for quarter turns in the video track’s display matrix when Windows reports the original aspect ratio. **Rotate** applies a saved 90-degree display adjustment without modifying the file.
+
+Video tiles use Windows-generated preview frames when available and retain a play badge. Use play, pause, restart, or seek in the viewer. Playback and thumbnail extraction depend on Windows media support. Existing videos get preview frames on **Rescan**.
 
 ## Run from source
 
@@ -19,8 +27,6 @@ On Windows, install the .NET 10 SDK. From the repository root, run:
 ```powershell
 dotnet run --project .\src\MickCasa.App\MickCasa.App.csproj
 ```
-
-Click **Add folders…** and choose a folder with photos. MickCasa scans newly tracked folders automatically. Use **Settings** to manage tracked folders or change thumbnail size, and **Rescan** to pick up later changes. Click a thumbnail to open the viewer, then use **Previous**, **Next**, or the arrow keys to browse the folder.
 
 The window title shows the release version and build number. Settings shows the full build identifier, including the UTC timestamp and GUID. The release version is set manually in [MickCasa.App.csproj](src/MickCasa.App/MickCasa.App.csproj). Each app build advances a local sequence stored in `src/MickCasa.App/obj/build-counter.txt`. Deleting that counter resets the local sequence. The timestamp and GUID still distinguish builds across workspaces.
 
@@ -45,7 +51,7 @@ The script writes `artifacts\portable\MickCasa-Family-Drive-win-x64.zip`. The pa
 3. Double-click **Open MickCasa.cmd** and wait for the initial scan to finish.
 4. Close MickCasa before ejecting the drive. Recipients can open the same launcher to browse the prepared catalog.
 
-The catalog and cached thumbnails travel in `MickCasa\Data`. If Windows assigns a different drive letter, MickCasa updates the saved paths on startup and reuses the existing thumbnails.
+The catalog and cached thumbnails travel in `MickCasa\Data`. If Windows assigns a different drive letter, MickCasa updates the tracked paths and path-based organization metadata on startup and reuses the existing thumbnails.
 
 ## Build the Windows installer
 
@@ -59,15 +65,17 @@ The script writes `artifacts\installer\MickCasa-Setup-1.1-win-x64.exe` for versi
 
 ## Catalog and privacy
 
-The standard build stores data under `%LOCALAPPDATA%\MickCasa`. Set `MICKCASA_DATA_DIR` before starting that build to use a separate catalog. Use **Protect selected…** to put a folder and its subfolders behind the **Protected folders** password in MickCasa. Windows file permissions still govern the original files, catalog, cached thumbnails, and diagnostic logs.
+The standard build stores `catalog.db`, gallery preferences, and diagnostic logs under `%LOCALAPPDATA%\MickCasa`. Set `MICKCASA_DATA_DIR` before starting that build to use a separate catalog. Albums, tags, favorites, and manual rotation refer to file paths. A move through MickCasa carries this metadata to the destination. Renaming or moving a file outside MickCasa leaves its metadata at the old path.
+
+Use **Protect selected…** to put a folder and its subfolders behind the **Protected folders** password in MickCasa. Locked media stays out of the gallery and library views. Windows file permissions govern the original files, catalog, cached previews, and logs.
 
 ## Developer notes
 
 | Project | Responsibility |
 | --- | --- |
 | [MickCasa.App](src/MickCasa.App/) | WPF interface, settings, viewer, and Windows integration |
-| [MickCasa.Indexing](src/MickCasa.Indexing/) | Folder scanning, image decoding, and thumbnail generation |
-| [MickCasa.Catalog](src/MickCasa.Catalog/) | SQLite catalog, cached thumbnails, and diagnostics |
+| [MickCasa.Indexing](src/MickCasa.Indexing/) | Folder scanning, photo decoding, video thumbnail extraction, and orientation metadata |
+| [MickCasa.Catalog](src/MickCasa.Catalog/) | SQLite catalog, cached previews, organization metadata, and diagnostics |
 | [Verification](verification/) | Generated photo fixtures and catalog, indexing, and UI checks |
 
 Run the catalog and scan checks against a new temporary folder:
@@ -77,4 +85,13 @@ $fixture = Join-Path $env:TEMP ('mickcasa-check-' + [Guid]::NewGuid().ToString('
 dotnet run --project .\verification\Verification.csproj -- check $fixture 240
 ```
 
-The [design document](MickCasa%20Design%20Document%20Updated.docx) describes the scan lifecycle, storage schema, folder protection, and distribution.
+Run the WPF gallery and restart checks with a separate disposable fixture:
+
+```powershell
+$fixture = Join-Path $env:TEMP ('mickcasa-window-' + [Guid]::NewGuid().ToString('N'))
+dotnet run --project .\verification\Verification.csproj -- fixture $fixture 2400
+dotnet run --project .\verification\Verification.csproj -- window $fixture
+dotnet run --project .\verification\Verification.csproj -- restore $fixture
+```
+
+The [design document](MickCasa%20Design%20Document%20Updated.docx) describes the viewer and gallery, scan lifecycle, storage schema, folder protection, and distribution.

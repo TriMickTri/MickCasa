@@ -36,7 +36,9 @@ public partial class MainWindow
             videoClock ??= new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background,
                 (_, _) => RefreshVideoSeek(), Dispatcher);
             videoClock.Start();
-            ViewerStatus.Text = path;
+            ViewerStatus.Text = "";
+            if (viewerIndex >= 0 && viewerIndex < viewerPhotos.Length)
+                _ = RefreshViewerFileDetails(viewerPhotos[viewerIndex]);
             VideoControls.Visibility = Visibility.Visible;
             var orientation = await Task.Run(() => VideoOrientation.Read(path));
             if (video != player) return;

@@ -7,6 +7,15 @@ namespace MickCasa.App;
 
 public partial class PhotoTile : Button
 {
+    public static readonly DependencyProperty IsGallerySelectedProperty = DependencyProperty.Register(
+        nameof(IsGallerySelected), typeof(bool), typeof(PhotoTile));
+
+    public bool IsGallerySelected
+    {
+        get => (bool)GetValue(IsGallerySelectedProperty);
+        set => SetValue(IsGallerySelectedProperty, value);
+    }
+
     private static readonly SemaphoreSlim DecodeSlots = new(3);
     private CancellationTokenSource? loading;
     private Photo? menuPhoto;
@@ -34,12 +43,24 @@ public partial class PhotoTile : Button
             bool enabled = menuPhoto is not null && Window.GetWindow(this) is MainWindow { CanChangePhotos: true };
             foreach (MenuItem item in ContextMenu.Items.OfType<MenuItem>())
                 item.IsEnabled = enabled;
+            if (menuPhoto is { } photo && Window.GetWindow(this) is MainWindow window)
+            {
+                window.SelectGalleryTile(this, photo);
+                FavoriteAction.Header = window.IsFavorite(photo.Path) ? "Remove from favorites" : "Add to favorites";
+                FavoriteAction.IsEnabled = true;
+            }
         }
         catch (Exception traceError)
         {
             trace?.Fail(traceError);
             throw;
         }
+    }
+
+    private void ToggleFavorite(object sender, RoutedEventArgs e)
+    {
+        if (menuPhoto is { } photo && Window.GetWindow(this) is MainWindow window)
+            window.ToggleFavorite(photo);
     }
 
     private void MovePhoto(object sender, RoutedEventArgs e)
@@ -179,7 +200,9 @@ public partial class PhotoTile : Button
             Thumbnail.Source = null;
             Visibility = DataContext is Photo ? Visibility.Visible : Visibility.Hidden;
             VideoBadge.Visibility = Visibility.Collapsed;
+            IsGallerySelected = false;
             if (DataContext is not Photo photo || Window.GetWindow(this) is not MainWindow window) return;
+            window.SyncGalleryTile(this, photo);
             Thumbnail.LayoutTransform = MainWindow.RotationTransform(window.ManualRotation(photo.Path));
 
             Placeholder.Visibility = Visibility.Visible;

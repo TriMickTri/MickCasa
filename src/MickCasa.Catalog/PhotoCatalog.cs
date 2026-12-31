@@ -21,6 +21,8 @@ public sealed record Photo(string Path, string Folder, long Length, long Modifie
         }
     }
     public bool ThumbnailStored { get; init; }
+    public DateTime? ModifiedDate => Modified is > 0 and <= 3155378975999999999L
+        ? new DateTime(Modified, DateTimeKind.Utc).ToLocalTime() : null;
     public bool IsVideo => IsVideoExtension(System.IO.Path.GetExtension(Path));
 
     public static bool IsVideoExtension(string extension) =>
@@ -96,6 +98,7 @@ public sealed partial class PhotoCatalog
                     path TEXT PRIMARY KEY COLLATE NOCASE,
                     degrees INTEGER NOT NULL CHECK (degrees IN (90, 180, 270))
                 ) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS favorites (path TEXT PRIMARY KEY COLLATE NOCASE) WITHOUT ROWID;
                 CREATE TRIGGER IF NOT EXISTS delete_replaced_thumbnail
                 AFTER UPDATE OF thumbnail ON photos
                 WHEN OLD.thumbnail IS NOT NEW.thumbnail
@@ -192,6 +195,8 @@ public sealed partial class PhotoCatalog
                     UPDATE media_tags SET path = $new || substr(path, length($old) + 1)
                     WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
                     UPDATE media_rotations SET path = $new || substr(path, length($old) + 1)
+                    WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
+                    UPDATE favorites SET path = $new || substr(path, length($old) + 1)
                     WHERE substr(path, 1, length($old)) = $old COLLATE NOCASE;
                     UPDATE settings SET value = $new || substr(value, length($old) + 1)
                     WHERE key IN ('root', 'folder') AND substr(value, 1, length($old)) = $old COLLATE NOCASE;

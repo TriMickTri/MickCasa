@@ -14,8 +14,10 @@ public partial class MainWindow
     private HashSet<string> albumPaths = new(PathComparer);
     private Dictionary<string, HashSet<string>> tagIndex = new(PathComparer);
     private int viewerOrganizerRequest;
+    private bool editingTags;
 
-    private bool HasOrganizerSelection => AlbumList.SelectedItem is Album || TagList.SelectedItem is string;
+    private bool HasOrganizerSelection => AlbumList.SelectedItem is Album || TagList.SelectedItem is string ||
+        LibraryList.SelectedItem is LibraryView;
 
     private async void CreateAlbum(object sender, RoutedEventArgs e)
     {
@@ -25,9 +27,9 @@ public partial class MainWindow
 
     private async void SelectAlbum(object sender, SelectionChangedEventArgs e)
     {
-        if (closing || AlbumList.SelectedItem is not Album album) return;
+        if (changingFolders || closing || AlbumList.SelectedItem is not Album album) return;
 
-        SelectOrganizerGroup(TagList);
+        SelectOrganizerGroup(AlbumList);
         albumPaths = new HashSet<string>(PathComparer);
         RefreshOrganizerGallery();
         try
@@ -43,14 +45,16 @@ public partial class MainWindow
     private void SelectTag(object sender, SelectionChangedEventArgs e)
     {
         if (changingFolders || closing || TagList.SelectedItem is not string) return;
-        SelectOrganizerGroup(AlbumList);
+        SelectOrganizerGroup(TagList);
         RefreshOrganizerGallery();
     }
 
-    private void SelectOrganizerGroup(ListBox otherList)
+    private void SelectOrganizerGroup(ListBox activeList)
     {
         changingFolders = true;
-        otherList.SelectedItem = null;
+        if (activeList != AlbumList) AlbumList.SelectedItem = null;
+        if (activeList != TagList) TagList.SelectedItem = null;
+        if (activeList != LibraryList) LibraryList.SelectedItem = null;
         if (selectedFolder is { } previous) previous.IsSelected = false;
         selectedFolder = null;
         changingFolders = false;
@@ -67,21 +71,29 @@ public partial class MainWindow
 
     private bool IsInOrganizerGallery(Photo photo) =>
         (AlbumList.SelectedItem is Album && albumPaths.Contains(photo.Path) ||
-         TagList.SelectedItem is string tag && tagIndex.TryGetValue(tag, out var paths) && paths.Contains(photo.Path)) &&
+         TagList.SelectedItem is string tag && tagIndex.TryGetValue(tag, out var paths) && paths.Contains(photo.Path) ||
+         LibraryList.SelectedItem is LibraryView library && MatchesLibrary(photo, library)) &&
         (protectedUnlocked || !IsProtected(photo.Folder));
 
     private void RefreshOrganizerGallery()
     {
-        IEnumerable<string> paths;
+        IEnumerable<Photo> items;
         if (AlbumList.SelectedItem is Album album)
         {
             FolderTitle.Text = album.Name;
-            paths = albumPaths;
+            items = FindOrganizerItems(albumPaths);
         }
         else if (TagList.SelectedItem is string tag && tagIndex.TryGetValue(tag, out var taggedPaths))
         {
             FolderTitle.Text = tag;
-            paths = taggedPaths;
+            items = FindOrganizerItems(taggedPaths);
+        }
+        else if (LibraryList.SelectedItem is LibraryView library)
+        {
+            FolderTitle.Text = library.Label;
+            items = library.Filter == LibraryFilter.Favorites ? FindOrganizerItems(favorites)
+                : folderEntries.Values.SelectMany(entries => entries.Values).Where(CanView)
+                    .SelectMany(folder => folder.Photos.Values).Where(photo => MatchesLibrary(photo, library));
         }
         else return;
         FolderTitle.ToolTip = null;
@@ -90,9 +102,15 @@ public partial class MainWindow
         tileIndexes.Clear();
         galleryGroups.Clear();
         rows.Clear();
-        foreach (string path in paths.OrderBy(path => path, PathComparer))
-            if (FindMediaFolder(path) is { } folder) SetTile(folder.Photos[path]);
+        foreach (Photo item in items.OrderBy(photo => photo.Path, PathComparer))
+            if (!tileIndexes.ContainsKey(item.Path)) SetTile(item);
         UpdateCount();
+    }
+
+    private IEnumerable<Photo> FindOrganizerItems(IEnumerable<string> paths)
+    {
+        foreach (string path in paths)
+            if (FindMediaFolder(path) is { } folder) yield return folder.Photos[path];
     }
 
     private void RefreshTagChoices()
@@ -120,7 +138,7 @@ public partial class MainWindow
         {
             var metadata = await Task.Run(() => (Albums: catalog.ReadAlbumNames(path), Tags: catalog.ReadTags(path)));
             if (request != viewerOrganizerRequest || !IsViewerItem(path)) return;
-            ViewerAlbums.Text = $"Albums: {(metadata.Albums.Count == 0 ? "None" : string.Join(", ", metadata.Albums))}";
+            ViewerAlbums.Text = metadata.Albums.Count == 0 ? "None" : string.Join(", ", metadata.Albums);
             ViewerTags.ItemsSource = metadata.Tags;
             ViewerNoTags.Visibility = metadata.Tags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -190,7 +208,8 @@ public partial class MainWindow
 
     internal async void EditTags(Photo photo)
     {
-        if (closing || !protectedUnlocked && IsProtected(photo.Folder)) return;
+        if (editingTags || closing || !protectedUnlocked && IsProtected(photo.Folder)) return;
+        SetTagEditing(true);
         try
         {
             var existing = await Task.Run(() => catalog.ReadTags(photo.Path));
@@ -199,20 +218,90 @@ public partial class MainWindow
             if (dialog.ShowDialog() != true) return;
             var tags = dialog.Tags;
             await Task.Run(() => catalog.SaveTags(photo.Path, tags));
-            if (closing) return;
-            foreach (var paths in tagIndex.Values) paths.Remove(photo.Path);
-            foreach (string tag in tags)
-            {
-                if (!tagIndex.TryGetValue(tag, out var paths))
-                    tagIndex.Add(tag, paths = new HashSet<string>(PathComparer));
-                paths.Add(photo.Path);
-            }
-            RefreshTagChoices();
-            if (TagList.SelectedItem is string) RefreshOrganizerGallery();
-            Status.Text = "Tags saved.";
-            if (IsViewerItem(photo.Path)) await RefreshViewerOrganizer(photo.Path);
+            await ApplySavedTags(photo, tags);
         }
         catch (SqliteException error) { Report("Could not update tags", error); }
+        finally { SetTagEditing(false); }
+    }
+
+    private void StartViewerTag(object sender, RoutedEventArgs e)
+    {
+        ShowAddViewerTag.Visibility = Visibility.Collapsed;
+        ViewerTagEditor.Visibility = Visibility.Visible;
+        ViewerTagInput.Focus();
+    }
+
+    private void ResetViewerTagEditor()
+    {
+        ViewerTagInput.Clear();
+        ViewerTagEditor.Visibility = Visibility.Collapsed;
+        ShowAddViewerTag.Visibility = Visibility.Visible;
+    }
+
+    private void OnViewerTagInputKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter) return;
+        e.Handled = true;
+        AddViewerTag(sender, e);
+    }
+
+    private async void AddViewerTag(object sender, RoutedEventArgs e)
+    {
+        if (ViewerTagInput.Text.Trim() is { Length: > 0 } tag && await ChangeViewerTag(tag, present: true))
+            ViewerTagInput.Clear();
+    }
+
+    private async void RemoveViewerTag(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: string tag }) await ChangeViewerTag(tag, present: false);
+    }
+
+    private async Task<bool> ChangeViewerTag(string tag, bool present)
+    {
+        if (editingTags || closing || viewerIndex < 0 || viewerIndex >= viewerPhotos.Length) return false;
+        var photo = viewerPhotos[viewerIndex];
+        if (!protectedUnlocked && IsProtected(photo.Folder)) return false;
+        SetTagEditing(true);
+        try
+        {
+            var tags = await Task.Run(() =>
+            {
+                catalog.SetTag(photo.Path, tag, present);
+                return catalog.ReadTags(photo.Path);
+            });
+            await ApplySavedTags(photo, tags);
+            return IsViewerItem(photo.Path);
+        }
+        catch (SqliteException error)
+        {
+            Report("Could not update tags", error);
+            return false;
+        }
+        finally { SetTagEditing(false); }
+    }
+
+    private void SetTagEditing(bool active)
+    {
+        editingTags = active;
+        ShowAddViewerTag.IsEnabled = !active;
+        SaveViewerTag.IsEnabled = !active;
+        ViewerTags.IsEnabled = !active;
+    }
+
+    private async Task ApplySavedTags(Photo photo, IReadOnlyList<string> tags)
+    {
+        if (closing) return;
+        foreach (var paths in tagIndex.Values) paths.Remove(photo.Path);
+        foreach (string tag in tags)
+        {
+            if (!tagIndex.TryGetValue(tag, out var paths))
+                tagIndex.Add(tag, paths = new HashSet<string>(PathComparer));
+            paths.Add(photo.Path);
+        }
+        RefreshTagChoices();
+        if (TagList.SelectedItem is string) RefreshOrganizerGallery();
+        Status.Text = "Tags saved.";
+        if (IsViewerItem(photo.Path)) await RefreshViewerOrganizer(photo.Path);
     }
 
     private string? PromptOrganizer(string title, string label, string initial, string[]? choices = null)
@@ -226,7 +315,8 @@ public partial class MainWindow
         {
             Owner = this, Title = title, Width = 430, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (Brush)FindResource("Panel"), Foreground = (Brush)FindResource("Ink")
+            Background = (Brush)FindResource("Panel"), Foreground = (Brush)FindResource("Ink"),
+            FontFamily = FontFamily
         };
         var saveButton = new Button { Content = "OK", IsDefault = true };
         var cancel = new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };

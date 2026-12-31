@@ -5,7 +5,7 @@
         Width="640" Height="460" MinWidth="460" MinHeight="370"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
-        FontFamily="Segoe UI" FontSize="14">
+        FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>

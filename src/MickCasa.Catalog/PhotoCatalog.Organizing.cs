@@ -48,6 +48,18 @@ public sealed partial class PhotoCatalog
     public List<string> ReadTags(string path) =>
         ReadOrganizerValues("SELECT tag FROM media_tags WHERE path = $key ORDER BY tag", path);
 
+    public List<string> ReadFavorites() =>
+        ReadOrganizerValues("SELECT path FROM favorites");
+
+    public void SetFavorite(string path, bool favorite)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = favorite ? "INSERT OR IGNORE INTO favorites VALUES ($path)" : "DELETE FROM favorites WHERE path = $path";
+        command.Parameters.AddWithValue("$path", path);
+        command.ExecuteNonQuery();
+    }
+
     public List<string> ReadAlbumNames(string path) => ReadOrganizerValues("""
         SELECT albums.name FROM album_items JOIN albums ON albums.id = album_items.album_id
         WHERE album_items.path = $key ORDER BY albums.name
@@ -70,12 +82,12 @@ public sealed partial class PhotoCatalog
         return index;
     }
 
-    private List<string> ReadOrganizerValues(string sql, object key)
+    private List<string> ReadOrganizerValues(string sql, object? key = null)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
-        command.Parameters.AddWithValue("$key", key);
+        if (key is not null) command.Parameters.AddWithValue("$key", key);
         using var reader = command.ExecuteReader();
         var values = new List<string>();
         while (reader.Read()) values.Add(reader.GetString(0));
@@ -101,6 +113,17 @@ public sealed partial class PhotoCatalog
         transaction.Commit();
     }
 
+    public void SetTag(string path, string tag, bool present)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = present ? "INSERT OR IGNORE INTO media_tags VALUES ($path, $tag)"
+            : "DELETE FROM media_tags WHERE path = $path AND tag = $tag";
+        command.Parameters.AddWithValue("$path", path);
+        command.Parameters.AddWithValue("$tag", tag);
+        command.ExecuteNonQuery();
+    }
+
     public void MoveOrganizerPath(string source, string destination)
     {
         using var connection = Open();
@@ -113,9 +136,11 @@ public sealed partial class PhotoCatalog
             INSERT OR IGNORE INTO album_items SELECT album_id, $destination FROM album_items WHERE path = $source;
             INSERT OR IGNORE INTO media_tags SELECT $destination, tag FROM media_tags WHERE path = $source;
             INSERT OR IGNORE INTO media_rotations SELECT $destination, degrees FROM media_rotations WHERE path = $source;
+            INSERT OR IGNORE INTO favorites SELECT $destination FROM favorites WHERE path = $source;
             DELETE FROM album_items WHERE path = $source;
             DELETE FROM media_tags WHERE path = $source;
             DELETE FROM media_rotations WHERE path = $source;
+            DELETE FROM favorites WHERE path = $source;
             """;
         command.ExecuteNonQuery();
         transaction.Commit();

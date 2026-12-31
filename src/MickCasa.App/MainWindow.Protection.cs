@@ -85,10 +85,13 @@ public partial class MainWindow
                 protectedFolders.Clear();
                 foreach (var entries in folderEntries.Values)
                     foreach (var entry in entries.Values)
+                    {
                         entry.Children.Clear();
+                        entry.IsInFolderTree = false;
+                    }
                 foreach (var entries in folderEntries.Values)
-                    foreach (var entry in entries.Values)
-                        InsertFolder(DisplaySiblings(entry), entry);
+                    foreach (var entry in entries.Values.Where(folder => folder.Photos.Count > 0))
+                        RevealMediaFolder(entry);
             }
             finally { changingFolders = false; }
             LockProtectedFolders();
@@ -107,7 +110,7 @@ public partial class MainWindow
         using var trace = CodeTrace.Enter();
         protectedUnlocked = false;
         if (Viewer.Visibility == Visibility.Visible) ClosePhoto(this, new RoutedEventArgs());
-        if (selectedFolder is { } selected && IsProtected(selected.Path))
+        if (selectedFolder is { } selected && (IsProtected(selected.Path) || !selected.IsInFolderTree))
         {
             ClearFolderSelection();
             if (publicFolders.Count > 0) SelectEntry(publicFolders[0]);
